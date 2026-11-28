@@ -128,8 +128,8 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
                 self._client = genai.Client(api_key=self.api_key)
         return self._client
 
-    def _resolve_http_timeout(self) -> float | None:
-        """Compute timeout override from shared custom timeout environment variables."""
+    def _resolve_http_timeout(self) -> int | None:
+        """Largest CUSTOM_*_TIMEOUT value (seconds) as the milliseconds google-genai's HttpOptions takes."""
         timeouts: list[float] = []
         for env_var in [
             "CUSTOM_CONNECT_TIMEOUT",
@@ -146,7 +146,7 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         if timeouts:
             resolved = max(timeouts)
             logger.debug("Using custom Gemini HTTP timeout: %ss", resolved)
-            return resolved
+            return int(resolved * 1000)
         return None
 
     def _build_request(
