@@ -327,8 +327,20 @@ class ModelProvider(ABC):
         """Clean up any resources held by the provider."""
         return
 
+    @staticmethod
+    def _http_status_code(error: Exception) -> int | None:
+        """HTTP status an SDK error carries (openai ``status_code``, google-genai ``code``), else None."""
+        for attr in ("status_code", "code"):
+            value = getattr(error, attr, None)
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value
+        return None
+
     def _is_error_retryable(self, error: Exception) -> bool:
         """Return True when an error warrants another attempt."""
+        status = self._http_status_code(error)
+        if status is not None and status != 429:
+            return status == 408 or status >= 500
         error_str = str(error).lower()
         if "429" in error_str or "rate limit" in error_str:
             return False

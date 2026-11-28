@@ -395,6 +395,9 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
 
     def _is_error_retryable(self, error: Exception) -> bool:
         """Determine if an error should be retried based on structured error codes."""
+        status = self._http_status_code(error)
+        if status is not None and status != 429:
+            return status == 408 or status >= 500
         error_str = str(error).lower()
         if "429" in error_str or "quota" in error_str or "resource_exhausted" in error_str:
             non_retryable_indicators = [
