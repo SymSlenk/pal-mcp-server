@@ -113,7 +113,7 @@ async def test_clink_tool_truncates_large_output(monkeypatch):
 
     async def fake_run(**kwargs):
         return AgentOutput(
-            parsed=ParsedCLIResponse(content=long_text, metadata={"events": ["event1", "event2"]}),
+            parsed=ParsedCLIResponse(content=long_text, metadata={"events": ["event1", "event2"], "raw": long_text}),
             sanitized_command=["codex"],
             returncode=0,
             stdout="{}",
@@ -144,6 +144,7 @@ async def test_clink_tool_truncates_large_output(monkeypatch):
     assert metadata.get("output_summarized") is True
     assert metadata.get("events_removed_for_normal") is True
     assert metadata.get("output_original_length") == len(long_text)
+    assert "raw" not in metadata
 
 
 @pytest.mark.asyncio
@@ -161,7 +162,7 @@ async def test_clink_tool_truncates_without_summary(monkeypatch):
             stderr="",
             duration_seconds=0.2,
             parser_name="codex_jsonl",
-            output_file_content=None,
+            output_file_content=long_text,
         )
 
     class DummyAgent:
@@ -185,3 +186,4 @@ async def test_clink_tool_truncates_without_summary(monkeypatch):
     assert metadata.get("output_truncated") is True
     assert metadata.get("events_removed_for_normal") is True
     assert metadata.get("output_original_length") == len(long_text)
+    assert "raw_output_file" not in metadata

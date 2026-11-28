@@ -424,6 +424,10 @@ class CLinkTool(SimpleTool):
         reason: str,
     ) -> dict[str, Any]:
         cleaned = dict(metadata)
+        if reason != "normal":
+            # The content was capped; the raw CLI output must not ride along in metadata.
+            for key in ("raw", "raw_output_file"):
+                cleaned.pop(key, None)
         events = cleaned.pop("events", None)
         if events is not None:
             cleaned[f"events_removed_for_{reason}"] = True
