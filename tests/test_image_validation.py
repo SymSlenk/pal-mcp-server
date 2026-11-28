@@ -216,6 +216,47 @@ class TestImageValidation:
             finally:
                 os.unlink(tmp_file_path)
 
+    @pytest.mark.skipif(not os.path.exists("/dev/zero"), reason="no /dev/zero on this host")
+    def test_device_file_is_refused_without_being_opened(self) -> None:
+        with patch("builtins.open") as opened, pytest.raises(ValueError, match="not a regular file"):
+            validate_image("/dev/zero")
+        opened.assert_not_called()
+
+    def test_directory_is_refused_without_being_opened(self) -> None:
+        directory = tempfile.mkdtemp(suffix=".png")
+        try:
+            with patch("builtins.open") as opened, pytest.raises(ValueError, match="not a regular file"):
+                validate_image(directory)
+            opened.assert_not_called()
+        finally:
+            os.rmdir(directory)
+
+    def test_oversize_file_is_refused_before_it_is_read(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"x" * (21 * 1024 * 1024))
+            tmp_file_path = tmp_file.name
+        try:
+            with patch("builtins.open") as opened, pytest.raises(ValueError, match="Image too large: 21.0MB"):
+                validate_image(tmp_file_path, max_size_mb=20.0)
+            opened.assert_not_called()
+        finally:
+            os.unlink(tmp_file_path)
+
+    def test_size_loop_treats_a_directory_as_a_missing_image(self, caplog) -> None:
+        """BaseTool's per-image sizing must not stat a path that is not a regular file."""
+        from tools.chat import ChatTool
+        from utils.model_context import ModelContext
+
+        directory = tempfile.mkdtemp(suffix=".png")
+        try:
+            with caplog.at_level("WARNING", logger="tools.shared.base_tool"):
+                result = ChatTool()._validate_image_limits([directory], ModelContext("gemini-2.5-flash"))
+        finally:
+            os.rmdir(directory)
+
+        assert result is None
+        assert f"Image file not found: {directory}" in caplog.text
+
 
 class TestProviderIntegration:
     """Test image validation integration with different providers."""

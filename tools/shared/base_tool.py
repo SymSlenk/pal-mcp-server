@@ -1551,7 +1551,7 @@ When recommending searches, be specific about what information you need and why 
                 else:
                     # Handle file path
                     path = Path(image_path)
-                    if path.exists():
+                    if path.is_file():
                         file_size = path.stat().st_size
                         total_size_mb += file_size / (1024 * 1024)
                     else:
