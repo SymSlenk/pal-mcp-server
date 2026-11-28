@@ -30,7 +30,7 @@ from typing import Any
 from mcp.types import TextContent
 
 from config import MCP_PROMPT_SIZE_LIMIT
-from utils.conversation_memory import ConversationMemoryStorageError, add_turn, create_thread
+from utils.conversation_memory import ConversationMemoryStorageError, add_turn, create_thread, thread_full_note
 from utils.progress import get_progress_reporter, summarize_usage
 from utils.session_context import set_session_id
 
@@ -1342,8 +1342,9 @@ class BaseWorkflowMixin(ABC):
         # None when no model ran, so the turn says which model answered (issue #174).
         response_metadata = response_data.get("metadata") or {}
 
+        recorded = True
         try:
-            add_turn(
+            recorded = add_turn(
                 thread_id=continuation_id,
                 role="assistant",
                 content=clean_content,  # Use cleaned content instead of full response_data
@@ -1365,6 +1366,10 @@ class BaseWorkflowMixin(ABC):
                 f"Failed to persist workflow turn for thread {continuation_id} after response was generated: {exc}",
                 exc_info=True,
             )
+        if not recorded:
+            # The reply was not saved: a continuation_id would promise state the next step cannot restore.
+            response_data.pop("continuation_id", None)
+            response_data["thread_full"] = thread_full_note()
 
     def _add_workflow_metadata(self, response_data: dict, arguments: dict[str, Any]) -> None:
         """

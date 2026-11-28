@@ -241,13 +241,18 @@ class CLinkTool(SimpleTool):
         # new thread (issue #174), so clink records it for new and continued
         # threads alike.
         thread_id = continuation_id or new_thread_id
+        recorded = True
         if thread_id:
             try:
-                self._record_assistant_turn(thread_id, content, request, model_info)
+                recorded = self._record_assistant_turn(thread_id, content, request, model_info)
             except Exception:
                 logger.debug("Failed to record assistant turn for thread %s", thread_id, exc_info=True)
+        if not recorded:
+            from utils.conversation_memory import thread_full_note
 
-        continuation_offer = self._create_continuation_offer(request, model_info, new_thread_id)
+            content = f"{content}\n\n{thread_full_note()}"
+
+        continuation_offer = self._create_continuation_offer(request, model_info, new_thread_id) if recorded else None
         if continuation_offer:
             tool_output = self._create_continuation_offer_response(
                 content,

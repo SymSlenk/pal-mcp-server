@@ -654,11 +654,14 @@ class SimpleTool(BaseTool):
         # so new and continued threads hold the same text and the next model is
         # not handed instructions meant for the calling agent (issue #174).
         thread_id = self.get_request_continuation_id(request) or new_thread_id
-        if thread_id:
-            self._record_assistant_turn(thread_id, raw_text, request, model_info)
+        recorded = not thread_id or self._record_assistant_turn(thread_id, raw_text, request, model_info)
+        if not recorded:
+            from utils.conversation_memory import thread_full_note
 
-        # Create continuation offer like old base.py
-        continuation_data = self._create_continuation_offer(request, model_info, new_thread_id)
+            formatted_response = f"{formatted_response}\n\n{thread_full_note()}"
+
+        # Create continuation offer like old base.py; none when the reply could not be saved
+        continuation_data = self._create_continuation_offer(request, model_info, new_thread_id) if recorded else None
         if continuation_data:
             return self._create_continuation_offer_response(formatted_response, continuation_data, request, model_info)
         else:
@@ -802,8 +805,11 @@ class SimpleTool(BaseTool):
 
     def _record_assistant_turn(
         self, continuation_id: str, response_text: str, request, model_info: dict | None
-    ) -> None:
+    ) -> bool:
         """Persist an assistant response in conversation memory.
+
+        Returns False only when ``add_turn`` refused the turn (thread full or
+        gone); a storage fault is logged and reported as True, see below.
 
         Storage backend faults are logged but do not fail the tool call —
         the assistant's response has already been generated, so swallowing
@@ -813,7 +819,7 @@ class SimpleTool(BaseTool):
         """
 
         if not continuation_id:
-            return
+            return True
 
         from utils.conversation_memory import ConversationMemoryStorageError, add_turn
 
@@ -841,7 +847,7 @@ class SimpleTool(BaseTool):
                 model_metadata = {**(model_metadata or {}), SENT_PROMPT_KEY: model_info["sent_prompt"]}
 
         try:
-            add_turn(
+            return add_turn(
                 continuation_id,
                 "assistant",
                 response_text,
@@ -863,6 +869,7 @@ class SimpleTool(BaseTool):
                 f"Failed to persist assistant turn for thread {continuation_id} after response was generated: {exc}",
                 exc_info=True,
             )
+            return True
 
     # Convenience methods for common tool patterns
 

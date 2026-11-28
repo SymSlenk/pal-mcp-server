@@ -361,6 +361,14 @@ def get_thread(thread_id: str) -> ThreadContext | None:
         ) from exc
 
 
+def thread_full_note() -> str:
+    """What a tool tells the caller when ``add_turn`` refused to save its reply (thread full or gone)."""
+    return (
+        f"This conversation cannot be continued: it reached its {MAX_CONVERSATION_TURNS}-turn limit or no longer "
+        "exists, so this reply was not saved to it. Start a new conversation without a continuation_id."
+    )
+
+
 def add_turn(
     thread_id: str,
     role: str,
