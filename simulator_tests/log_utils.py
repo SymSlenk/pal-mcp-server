@@ -22,40 +22,52 @@ class LogUtils:
     MAIN_LOG_FILE = str(LOG_DIR / "mcp_server.log")
     ACTIVITY_LOG_FILE = str(LOG_DIR / "mcp_activity.log")
 
+    # Start of a server log line: "2026-11-28 14:19:26,303 - ...". Lines without
+    # one are continuations (tracebacks) and belong to the entry above them.
+    _LINE_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+
     @classmethod
     def get_server_logs_since(cls, since_time: str | None = None) -> str:
         """
         Get server logs from both main and activity log files.
 
         Args:
-            since_time: Currently ignored, returns all available logs
+            since_time: Local timestamp ("YYYY-MM-DD HH:MM:SS" or ISO "T" form);
+                only entries at or after that second are returned. None returns
+                everything, including earlier runs.
 
         Returns:
             Combined logs from both log files
         """
         try:
-            main_logs = ""
-            activity_logs = ""
-
-            # Read main server log
-            try:
-                with open(cls.MAIN_LOG_FILE) as f:
-                    main_logs = f.read()
-            except FileNotFoundError:
-                pass
-
-            # Read activity log
-            try:
-                with open(cls.ACTIVITY_LOG_FILE) as f:
-                    activity_logs = f.read()
-            except FileNotFoundError:
-                pass
-
-            return main_logs + "\n" + activity_logs
-
+            return (
+                cls._read_since(cls.MAIN_LOG_FILE, since_time)
+                + "\n"
+                + cls._read_since(cls.ACTIVITY_LOG_FILE, since_time)
+            )
         except Exception as e:
             logging.warning(f"Failed to read server logs: {e}")
             return ""
+
+    @classmethod
+    def _read_since(cls, path: str, since_time: str | None) -> str:
+        try:
+            with open(path) as f:
+                text = f.read()
+        except FileNotFoundError:
+            return ""
+        if not since_time:
+            return text
+        cutoff = since_time.replace("T", " ")[:19]
+        kept: list[str] = []
+        keeping = False
+        for line in text.splitlines(keepends=True):
+            match = cls._LINE_TIMESTAMP.match(line)
+            if match:
+                keeping = match.group(0) >= cutoff
+            if keeping:
+                kept.append(line)
+        return "".join(kept)
 
     @classmethod
     def get_recent_server_logs(cls, lines: int = 500) -> str:
