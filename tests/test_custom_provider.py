@@ -7,7 +7,7 @@ import pytest
 
 from providers import ModelProviderRegistry
 from providers.custom import CustomProvider
-from providers.shared import ProviderType
+from providers.shared import ModelCapabilities, ProviderType
 
 
 class TestCustomProvider:
@@ -94,6 +94,61 @@ class TestCustomProvider:
         # Test local model alias
         resolved_local = provider._resolve_model_name("local-llama")
         assert resolved_local == "gemma4:e4b"
+
+    def test_tagged_model_name_is_sent_through_unchanged(self):
+        """An Ollama tag selects the weights, so the name must reach the API as given."""
+        provider = CustomProvider(api_key="test-key", base_url="http://localhost:11434/v1")
+
+        assert provider._resolve_model_name("llama3.2:1b") == "llama3.2:1b"
+        # An exact registry entry, tagged or not, still resolves to its canonical name.
+        assert provider._resolve_model_name("local-llama") == "gemma4:e4b"
+        assert provider._resolve_model_name("gemma4:e4b") == "gemma4:e4b"
+        # A tag on an alias picks nothing: the alias already names the canonical model.
+        assert provider._resolve_model_name("local-llama:latest") == "gemma4:e4b"
+
+    def test_allowlist_entry_for_the_base_model_covers_its_tags(self):
+        entries = {
+            name: ModelCapabilities(
+                provider=ProviderType.CUSTOM, model_name=name, friendly_name=name, context_window=4096
+            )
+            for name in ("llama3.2", "mistral")
+        }
+        registry = MagicMock()
+        registry.resolve.side_effect = entries.get
+
+        with patch.dict(os.environ, {"CUSTOM_ALLOWED_MODELS": "llama3.2"}):
+            provider = CustomProvider(api_key="test-key", base_url="http://localhost:11434/v1")
+            with patch.object(provider, "_get_registry", return_value=registry):
+                assert provider.get_capabilities("llama3.2:1b").context_window == 4096
+                with pytest.raises(ValueError, match="not allowed"):
+                    provider.get_capabilities("mistral:7b")
+
+    def test_blocking_an_exact_tagged_name_still_refuses_it(self):
+        """The base-name rule widens allowlists only; a blocked tagged name stays blocked."""
+        import utils.model_restrictions as model_restrictions
+
+        with patch.dict(os.environ, {"DISABLED_MODELS": "custom:gemma4:e4b", "CUSTOM_ALLOWED_MODELS": "gemma4"}):
+            model_restrictions._restriction_service = None  # re-read DISABLED_MODELS
+            provider = CustomProvider(api_key="test-key", base_url="http://localhost:11434/v1")
+            with pytest.raises(ValueError, match="disabled|not allowed"):
+                provider.get_capabilities("gemma4:e4b")
+
+    def test_tagged_model_borrows_the_base_entry_capabilities(self):
+        """llama3.2:1b uses the llama3.2 registry entry for limits without renaming the model."""
+        provider = CustomProvider(api_key="test-key", base_url="http://localhost:11434/v1")
+        base_entry = ModelCapabilities(
+            provider=ProviderType.CUSTOM, model_name="llama3.2", friendly_name="Llama", context_window=4096
+        )
+        registry = MagicMock()
+        registry.resolve.side_effect = lambda name: base_entry if name == "llama3.2" else None
+
+        with patch.object(provider, "_get_registry", return_value=registry):
+            capabilities = provider.get_capabilities("llama3.2:1b")
+            with pytest.raises(ValueError, match="Unsupported model"):
+                provider.get_capabilities("mistral:7b")
+
+        assert capabilities.context_window == 4096
+        assert provider._resolve_model_name("llama3.2:1b") == "llama3.2:1b"
 
     def test_no_thinking_mode_support(self):
         """Custom provider generic capabilities default to no thinking mode."""

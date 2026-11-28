@@ -53,6 +53,13 @@ def parse_allowed_models(raw: str | None) -> set[str]:
     return {cleaned for token in (raw or "").split(",") if (cleaned := token.strip().lower())}
 
 
+def _custom_base_names(provider_type: ProviderType, names: set[str]) -> set[str]:
+    """Base names of tagged custom models: an Ollama tag picks weights, so an entry naming the base covers every tag."""
+    if provider_type != ProviderType.CUSTOM:
+        return set()
+    return {name.split(":", 1)[0] for name in names if ":" in name}
+
+
 def parse_disabled_models(raw: str | None) -> tuple[tuple[ProviderType | None, str], ...]:
     """Split ``DISABLED_MODELS`` into ``(provider scope or None, lowercase name)`` pairs.
 
@@ -300,6 +307,7 @@ class ModelRestrictionService:
         requested = {model_name.lower()}
         if original_name:
             requested.add(original_name.lower())
+        requested |= _custom_base_names(provider_type, requested)
         for name in list(requested):
             resolved = self._resolve_for_blocklist(provider_type, name)
             if resolved:
@@ -345,6 +353,7 @@ class ModelRestrictionService:
         names_to_check = {model_name.lower()}
         if original_name and original_name.lower() != model_name.lower():
             names_to_check.add(original_name.lower())
+        names_to_check |= _custom_base_names(provider_type, names_to_check)
 
         # If any of the names is in the allowed set, it's allowed
         if any(name in allowed_set for name in names_to_check):

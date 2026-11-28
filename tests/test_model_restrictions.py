@@ -125,6 +125,25 @@ class TestModelRestrictionService:
             # No restrictions for Google
             assert service.get_allowed_models(ProviderType.GOOGLE) is None
 
+    def test_custom_entry_covers_every_tag_of_that_model(self):
+        """An Ollama tag picks the weights, so llama3.2 in a list must cover llama3.2:1b."""
+        with patch.dict(os.environ, {"CUSTOM_ALLOWED_MODELS": "llama3.2"}, clear=True):
+            service = ModelRestrictionService()
+            assert service.is_allowed(ProviderType.CUSTOM, "llama3.2:1b")
+            assert service.is_allowed(ProviderType.CUSTOM, "llama3.2")
+            assert not service.is_allowed(ProviderType.CUSTOM, "mistral:7b")
+
+        with patch.dict(os.environ, {"DISABLED_MODELS": "custom:llama3.2"}, clear=True):
+            service = ModelRestrictionService()
+            assert service.is_blocked(ProviderType.CUSTOM, "llama3.2:1b")
+            assert not service.is_blocked(ProviderType.CUSTOM, "mistral:7b")
+
+        # Only the custom provider treats a colon as a tag.
+        with patch.dict(os.environ, {"OPENROUTER_ALLOWED_MODELS": "anthropic/claude-3.5-sonnet"}, clear=True):
+            service = ModelRestrictionService()
+            with patch("providers.registry.ModelProviderRegistry.get_provider", return_value=None):
+                assert not service.is_allowed(ProviderType.OPENROUTER, "anthropic/claude-3.5-sonnet:beta")
+
     def test_shorthand_names_in_restrictions(self):
         """Test that shorthand names work in restrictions."""
         with patch.dict(os.environ, {"OPENAI_ALLOWED_MODELS": "terra,nano", "GOOGLE_ALLOWED_MODELS": "flash,pro"}):
