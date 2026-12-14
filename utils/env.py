@@ -83,6 +83,14 @@ def get_env_bool(key: str, default: bool = False) -> bool:
     return (raw_value or raw_default).strip().lower() == "true"
 
 
+def parity5_only_enabled() -> bool:
+    """Whether PARITY5_ONLY is on.
+
+    It is a security gate, so any set value other than an explicit off turns it on.
+    """
+    return (get_env("PARITY5_ONLY") or "").strip().lower() not in ("", "false", "0", "no", "off")
+
+
 def get_all_env() -> dict[str, str | None]:
     """Expose the loaded .env mapping for diagnostics/logging."""
 

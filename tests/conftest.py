@@ -210,6 +210,7 @@ def _isolated_provider_registry(request, monkeypatch):
         # The global lists are not per-provider, so the roster misses them.
         monkeypatch.delenv(model_restrictions.DISABLED_MODELS_ENV, raising=False)
         monkeypatch.delenv(model_restrictions.PREFERRED_MODELS_ENV, raising=False)
+        monkeypatch.delenv("PARITY5_ONLY", raising=False)
 
     registry = ModelProviderRegistry()
     saved_providers = dict(registry._providers)

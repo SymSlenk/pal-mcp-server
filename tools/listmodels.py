@@ -337,7 +337,7 @@ class ListModelsTool(BaseTool):
 
         # Check Custom API
         custom_url_var = CustomProvider.BASE_URL_ENV
-        custom_url = get_env(custom_url_var)
+        custom_url = get_env(custom_url_var) if CustomProvider.is_configured() else None
 
         output_lines.append(f"## {CustomProvider.display_label()} {'✅' if custom_url else '❌'}")
 

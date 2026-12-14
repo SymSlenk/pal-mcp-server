@@ -1,0 +1,183 @@
+"""PARITY5_ONLY: Parity5 is the only provider, and startup fails without it."""
+
+import json
+import logging
+
+import pytest
+
+import server
+from providers.parity5 import Parity5Provider
+from providers.registries.parity5 import Parity5ModelRegistry
+from providers.registry import REGISTERED_PROVIDER_CLASSES, ModelProviderRegistry, ModelRegistryConfigError
+from providers.shared import ProviderType
+from tools.chat import ChatTool
+from tools.listmodels import ListModelsTool
+
+pytestmark = pytest.mark.no_mock_provider
+
+DIRECT_ENV = {
+    "GEMINI_API_KEY": "real-gemini",
+    "OPENAI_API_KEY": "real-openai",
+    "OPENROUTER_API_KEY": "real-openrouter",
+    "OPENCODE_API_KEY": "real-opencode",
+    "CUSTOM_API_URL": "http://localhost:11434/v1",
+}
+PARITY5_ENV = {"PARITY5_API_KEY": "real-parity5", "PARITY5_RULE": "rule-123"}
+
+
+@pytest.fixture
+def empty_registry(monkeypatch):
+    registry = ModelProviderRegistry()
+    registry._providers.clear()
+    registry._initialized_providers.clear()
+    for provider_cls in REGISTERED_PROVIDER_CLASSES:
+        for var in provider_cls.credential_env_vars():
+            monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(server, "_provider_configuration_error", None, raising=False)
+    monkeypatch.setenv("DEFAULT_MODEL", "auto")
+
+
+def _set_env(monkeypatch, *envs: dict[str, str]) -> None:
+    for env in envs:
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+
+
+async def _listmodels() -> str:
+    result = await ListModelsTool().execute({})
+    return json.loads(result[0].text)["content"]
+
+
+@pytest.mark.parametrize("flag", ["true", "TRUE", "1", "yes", "on"])
+def test_only_parity5_registers_when_every_key_is_set(monkeypatch, empty_registry, caplog, flag):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": flag})
+
+    with caplog.at_level(logging.INFO):
+        server.configure_providers()
+
+    assert [pt.value for pt in ModelProviderRegistry.get_available_providers()] == ["parity5"]
+    (skip_line,) = [r.getMessage() for r in caplog.records if r.getMessage().startswith("PARITY5_ONLY=true")]
+    for provider_cls in REGISTERED_PROVIDER_CLASSES:
+        if provider_cls is not Parity5Provider:
+            assert provider_cls.display_label() in skip_line
+
+
+async def test_listmodels_shows_parity5_alone(monkeypatch, empty_registry):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": "true"})
+    server.configure_providers()
+
+    content = await _listmodels()
+
+    assert "## Parity5 ✅" in content
+    assert "## OpenRouter ❌" in content
+    assert "## Custom/Local API ❌" in content
+    assert "**Configured Providers**: 1" in content
+
+
+async def test_tool_schema_offers_only_parity5_models(monkeypatch, empty_registry):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": "true"})
+    server.configure_providers()
+
+    models = ChatTool()._get_available_models()
+
+    registry = Parity5ModelRegistry()
+    assert models
+    assert [name for name in models if registry.resolve(name) is None] == []
+
+
+def test_catalog_refresh_is_not_started(monkeypatch, empty_registry):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": "true"})
+    calls = []
+    monkeypatch.setattr(
+        "providers.registries.openrouter.start_openrouter_catalog_refresh", lambda: calls.append(1) or object()
+    )
+
+    assert server.start_catalog_refreshes() == []
+    assert calls == []
+
+
+@pytest.mark.parametrize("key", [None, Parity5Provider.API_KEY_PLACEHOLDER])
+def test_startup_fails_without_a_usable_parity5_key(monkeypatch, empty_registry, key):
+    _set_env(monkeypatch, DIRECT_ENV, {"PARITY5_RULE": "rule-123", "PARITY5_ONLY": "true"})
+    if key is None:
+        monkeypatch.delenv("PARITY5_API_KEY", raising=False)
+    else:
+        monkeypatch.setenv("PARITY5_API_KEY", key)
+
+    with pytest.raises(RuntimeError) as excinfo:
+        server.configure_providers()
+
+    assert str(excinfo.value) == (
+        "PARITY5_ONLY=true but the Parity5 provider could not start: set PARITY5_API_KEY "
+        "(not the placeholder) and PARITY5_RULE. Direct providers are not used as a fallback."
+    )
+    assert ModelProviderRegistry.get_available_providers() == []
+
+
+def test_startup_fails_without_a_rule(monkeypatch, empty_registry):
+    _set_env(monkeypatch, {"PARITY5_API_KEY": "real-parity5", "PARITY5_ONLY": "true"})
+    monkeypatch.delenv("PARITY5_RULE", raising=False)
+
+    with pytest.raises(RuntimeError, match="PARITY5_RULE"):
+        server.configure_providers()
+
+
+@pytest.mark.parametrize("flag", [None, "", "false", "0", "no", "off"])
+def test_direct_providers_register_beside_parity5_when_only_mode_is_off(monkeypatch, empty_registry, flag):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV)
+    if flag is not None:
+        monkeypatch.setenv("PARITY5_ONLY", flag)
+
+    server.configure_providers()
+
+    registered = [pt.value for pt in ModelProviderRegistry.get_available_providers()]
+    assert set(registered) == {provider_cls.provider_type().value for provider_cls in REGISTERED_PROVIDER_CLASSES}
+    # After OpenAI, so a bare name both serve still goes direct when only-mode is off.
+    assert registered.index("parity5") == registered.index("openai") + 1
+
+
+def test_a_direct_only_model_is_refused_under_only_mode(monkeypatch, empty_registry):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": "true"})
+    server.configure_providers()
+
+    assert ModelProviderRegistry.get_provider_for_model("flash") is None
+    assert ModelProviderRegistry.get_provider(ProviderType.OPENAI) is None
+    assert ModelProviderRegistry.get_provider_for_model("p5-grok").get_provider_type() is ProviderType.PARITY5
+
+
+def test_a_malformed_catalog_fails_startup_naming_the_file(monkeypatch, empty_registry, tmp_path):
+    bad = tmp_path / "parity5_models.json"
+    bad.write_text("{ not json")
+    _set_env(monkeypatch, PARITY5_ENV, {"PARITY5_MODELS_CONFIG_PATH": str(bad)})
+    monkeypatch.setattr(Parity5Provider, "_registry", None)  # restored after the test
+
+    with pytest.raises(ModelRegistryConfigError) as excinfo:
+        server.configure_providers()
+
+    assert str(bad) in str(excinfo.value)
+
+
+def test_only_mode_startup_error_names_the_real_cause(monkeypatch, empty_registry):
+    _set_env(monkeypatch, PARITY5_ENV, {"PARITY5_ONLY": "true"})
+
+    def broken(cls):
+        raise OSError("disk unreadable")
+
+    monkeypatch.setattr(Parity5Provider, "from_env", classmethod(broken))
+
+    with pytest.raises(RuntimeError, match="could not start: disk unreadable") as excinfo:
+        server.configure_providers()
+
+    assert isinstance(excinfo.value.__cause__, OSError)
+
+
+async def test_listmodels_shows_the_catalog_with_only_parity5_configured(monkeypatch, empty_registry):
+    _set_env(monkeypatch, PARITY5_ENV)
+    server.configure_providers()
+
+    content = await _listmodels()
+
+    assert "## Parity5 ✅" in content
+    for name in Parity5ModelRegistry().list_models():
+        assert f"- `{name}`" in content
+    assert "**Configured Providers**: 1" in content
