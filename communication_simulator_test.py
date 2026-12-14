@@ -287,6 +287,7 @@ class CommunicationSimulator:
                 "OPENAI_API_KEY",
                 "CUSTOM_API_URL",
                 "OPENCODE_API_KEY",
+                "PARITY5_API_KEY",
                 "OPENROUTER_API_KEY",
             )
             if not any(os.environ.get(var) for var in provider_env_vars):

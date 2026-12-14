@@ -80,6 +80,8 @@ PROVIDER_KEYS = (
     "OPENROUTER_API_KEY",
     "OPENCODE_API_KEY",
     "OPENCODE_GO_API_KEY",
+    "PARITY5_API_KEY",
+    "PARITY5_ONLY",
 )
 
 # Each fixture carries a sentinel line, so G0 can count the file's presence in a

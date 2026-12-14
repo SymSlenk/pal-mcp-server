@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from tools.models import ToolModelCategory
 
-from utils.env import get_env
+from utils.env import get_env, parity5_only_enabled
 
 from .shared import ModelCapabilities, ModelResponse, ProviderType
 
@@ -110,7 +110,12 @@ class ModelProvider(ABC):
 
     @classmethod
     def is_configured(cls) -> bool:
-        """Env-only 'can this provider activate?' check."""
+        """Env-only 'can this provider activate?' check.
+
+        Under ``PARITY5_ONLY`` no other provider can, whatever keys are set.
+        """
+        if parity5_only_enabled() and getattr(cls, "PROVIDER_TYPE", None) is not ProviderType.PARITY5:
+            return False
         for var in cls.gating_env_vars():
             value = get_env(var)
             if not value:

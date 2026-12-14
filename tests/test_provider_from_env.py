@@ -21,6 +21,7 @@ from providers.gemini import GeminiModelProvider
 from providers.openai import OpenAIModelProvider
 from providers.opencode_go import OpenCodeGoProvider
 from providers.openrouter import OpenRouterProvider
+from providers.parity5 import Parity5Provider
 from providers.registry import REGISTERED_PROVIDER_CLASSES, REMOVED_PROVIDER_ENV_VARS
 from providers.shared import ProviderType
 
@@ -39,6 +40,7 @@ def test_registered_provider_classes_priority_order():
     assert classes == [
         GeminiModelProvider,
         OpenAIModelProvider,
+        Parity5Provider,
         CustomProvider,
         OpenCodeGoProvider,
         OpenRouterProvider,
