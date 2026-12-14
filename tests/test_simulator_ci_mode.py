@@ -95,3 +95,8 @@ class TestCIMode:
     def test_full_run_still_covers_every_scenario(self):
         simulator = CommunicationSimulator()
         assert set(simulator.test_results) == set(TEST_REGISTRY)
+
+    @pytest.mark.parametrize("name", sorted(TEST_REGISTRY))
+    def test_registry_key_matches_scenario_name(self, name):
+        """The run records results under ``test_name``; the summary looks them up by registry key."""
+        assert TEST_REGISTRY[name](verbose=False).test_name == name
