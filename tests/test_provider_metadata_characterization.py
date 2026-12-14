@@ -20,6 +20,7 @@ from providers.gemini import GeminiModelProvider
 from providers.openai import OpenAIModelProvider
 from providers.opencode_go import OpenCodeGoProvider
 from providers.openrouter import OpenRouterProvider
+from providers.parity5 import Parity5Provider
 from providers.registry import REGISTERED_PROVIDER_CLASSES, ModelProviderRegistry
 from providers.shared import ProviderType
 from tools.listmodels import ListModelsTool
@@ -30,6 +31,7 @@ pytestmark = pytest.mark.no_mock_provider
 EXPECTED_CLASS_ORDER = [
     GeminiModelProvider,
     OpenAIModelProvider,
+    Parity5Provider,
     CustomProvider,
     OpenCodeGoProvider,
     OpenRouterProvider,
@@ -38,6 +40,7 @@ EXPECTED_CLASS_ORDER = [
 EXPECTED_PRIORITY_ORDER = [
     ProviderType.GOOGLE,
     ProviderType.OPENAI,
+    ProviderType.PARITY5,
     ProviderType.CUSTOM,
     ProviderType.OPENCODE_GO,
     ProviderType.OPENROUTER,
@@ -51,6 +54,7 @@ EXPECTED_API_KEY_ENV = {
     ProviderType.OPENROUTER: "OPENROUTER_API_KEY",
     ProviderType.CUSTOM: "CUSTOM_API_KEY",
     ProviderType.OPENCODE_GO: "OPENCODE_API_KEY",
+    ProviderType.PARITY5: "PARITY5_API_KEY",
 }
 
 #: The literal each provider's ``from_env`` used to hardcode inline.
@@ -67,12 +71,14 @@ EXPECTED_PLACEHOLDERS = {
     ProviderType.OPENCODE_GO: "your_opencode_api_key_here",
     ProviderType.OPENROUTER: "your_openrouter_api_key_here",
     ProviderType.CUSTOM: "your_custom_api_key_here",  # was None
+    ProviderType.PARITY5: "your_parity5_api_key_here",
 }
 
 #: ``## `` headers emitted by listmodels, in order, including "Summary".
 EXPECTED_SECTION_ORDER = [
     "Google Gemini",
     "OpenAI",
+    "Parity5",
     "OpenCode Go",
     "OpenRouter",
     "Custom/Local API",
@@ -143,6 +149,7 @@ def test_friendly_names_snapshot():
     assert [cls.FRIENDLY_NAME for cls in REGISTERED_PROVIDER_CLASSES] == [
         "Gemini",
         "OpenAI",  # was the inherited "OpenAI Compatible"
+        "Parity5",
         "Custom API",
         "OpenCode Go",
         "OpenRouter",
@@ -196,6 +203,7 @@ async def test_listmodels_not_configured_lines_name_the_right_env_vars():
     assert re.findall(r"^\*\*Status\*\*: Not configured \(set (.+?)\)$", content, flags=re.MULTILINE) == [
         "GEMINI_API_KEY",
         "OPENAI_API_KEY",
+        "PARITY5_API_KEY, PARITY5_RULE",
         "OPENCODE_API_KEY",
         "OPENROUTER_API_KEY",
         "CUSTOM_API_URL",

@@ -576,10 +576,12 @@ def _build_registered_provider_classes() -> list[type[ModelProvider]]:
     from .openai import OpenAIModelProvider
     from .opencode_go import OpenCodeGoProvider
     from .openrouter import OpenRouterProvider
+    from .parity5 import Parity5Provider
 
     return [
         GeminiModelProvider,
         OpenAIModelProvider,
+        Parity5Provider,
         CustomProvider,
         OpenCodeGoProvider,
         OpenRouterProvider,
