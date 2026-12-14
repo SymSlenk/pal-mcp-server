@@ -85,7 +85,7 @@ from tools import (  # noqa: E402
 )
 from tools.models import ToolOutput  # noqa: E402
 from tools.shared.exceptions import ToolExecutionError  # noqa: E402
-from utils.env import env_override_enabled, get_env  # noqa: E402
+from utils.env import env_override_enabled, get_env, parity5_only_enabled  # noqa: E402
 from utils.log_dir import get_log_dir  # noqa: E402
 from utils.model_resolution import resolve_model_for_context  # noqa: E402
 from utils.progress import reporter_from_request_context, set_progress_reporter  # noqa: E402
@@ -460,6 +460,7 @@ def configure_providers():
     global _provider_configuration_error
     from providers import ModelProviderRegistry
     from providers.registry import REGISTERED_PROVIDER_CLASSES, REMOVED_PROVIDER_ENV_VARS, ModelRegistryConfigError
+    from providers.shared import ProviderType
     from utils.model_restrictions import PREFERRED_MODELS_ENV, get_restriction_service
 
     for env_var, notice in REMOVED_PROVIDER_ENV_VARS.items():
@@ -475,8 +476,14 @@ def configure_providers():
 
     valid_providers: list[str] = []
     registered_providers: list[str] = []
+    parity5_only = parity5_only_enabled()
+    skipped_for_parity5: list[str] = []
 
     for provider_cls in REGISTERED_PROVIDER_CLASSES:
+        if parity5_only and provider_cls.provider_type() is not ProviderType.PARITY5:
+            if any(get_env(var) for var in provider_cls.gating_env_vars()):
+                skipped_for_parity5.append(provider_cls.display_label())
+            continue
         try:
             provider = provider_cls.from_env()
         except ModelRegistryConfigError as exc:
@@ -495,6 +502,16 @@ def configure_providers():
         valid_providers.append(friendly)
         registered_providers.append(provider_type.value)
         logger.info("Registered provider: %s", provider_type.value)
+
+    if parity5_only:
+        logger.info(
+            "PARITY5_ONLY=true: direct providers disabled; skipping %s", ", ".join(skipped_for_parity5) or "none"
+        )
+        if ProviderType.PARITY5.value not in registered_providers:
+            raise RuntimeError(
+                "PARITY5_ONLY=true but the Parity5 provider could not start: set PARITY5_API_KEY "
+                "(not the placeholder) and PARITY5_RULE. Direct providers are not used as a fallback."
+            )
 
     # Log all registered providers
     if registered_providers:
