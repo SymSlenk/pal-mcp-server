@@ -1,0 +1,47 @@
+{
+  "_README": {
+    "description": "Models reached through the Parity5 relay (https://api.parity5.ai). Hand-pinned; there is no catalog sync.",
+    "usage": "model_name is the vendor's own model id and is sent upstream unchanged. proxy_provider is the vendor Parity5 relays the call to (its PROXY_PROVIDER header): openai or xai-grok. Use the p5- aliases to target Parity5 when a direct provider also serves the bare name.",
+    "field_notes": "Capability fields are copied from conf/openai_models.json and the x-ai/* entries of conf/openrouter_models.json. See providers/shared/model_capabilities.py. gpt-5.5 runs on chat completions: Parity5 serves it there with text and images (live check 2026-12-13). xAI rejects an image under 512 total pixels with HTTP 400 invalid_image; PAL does not check this."
+  },
+  "models": [
+    {
+      "model_name": "gpt-5.5",
+      "proxy_provider": "openai",
+      "friendly_name": "Parity5 (GPT-5.5)",
+      "aliases": ["p5-gpt-5.5"],
+      "intelligence_score": 19,
+      "description": "GPT-5.5 via Parity5 (1.05M context, 128K output) - OpenAI frontier model with adaptive reasoning and vision",
+      "context_window": 1050000,
+      "max_output_tokens": 128000,
+      "supports_extended_thinking": true,
+      "supports_system_prompts": true,
+      "supports_streaming": true,
+      "supports_function_calling": true,
+      "supports_json_mode": true,
+      "supports_images": true,
+      "supports_temperature": true,
+      "max_image_size_mb": 20.0,
+      "allow_code_generation": true,
+      "temperature_constraint": "fixed"
+    },
+    {
+      "model_name": "grok-4.6",
+      "proxy_provider": "xai-grok",
+      "friendly_name": "Parity5 (Grok 4.6)",
+      "aliases": ["p5-grok-4.6", "p5-grok"],
+      "intelligence_score": 18,
+      "description": "xAI Grok 4.6 via Parity5 - frontier coding, knowledge work and STEM with vision",
+      "context_window": 500000,
+      "max_output_tokens": 450000,
+      "supports_extended_thinking": true,
+      "supports_json_mode": true,
+      "supports_function_calling": true,
+      "supports_images": true,
+      "max_image_size_mb": 20.0,
+      "supports_temperature": true,
+      "temperature_constraint": "range",
+      "allow_code_generation": true
+    }
+  ]
+}
