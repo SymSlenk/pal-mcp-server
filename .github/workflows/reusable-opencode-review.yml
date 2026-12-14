@@ -43,7 +43,7 @@ on:
   workflow_call:
     inputs:
       model:
-        description: "OpenCode model as opencode/<id> (Zen) or opencode-go/<id> (OpenCode Go plan). The default is free on OpenCode for a limited time, and OpenCode states its provider keeps no data and does not train on it. The job fails if OpenCode stops listing the id"
+        description: "OpenCode model as opencode/<id> (Zen: billed to credit unless the id is free) or opencode-go/<id> (needs an OpenCode Go plan on the key). The default is a free Zen id, free on OpenCode for a limited time, and OpenCode states its provider keeps no data and does not train on it. The job fails if OpenCode stops listing the id"
         required: false
         type: string
         default: 'opencode/deepseek-v4.1-flash-free'
@@ -200,9 +200,11 @@ jobs:
             echo "head_sha=$head_sha"
           } >> "$GITHUB_OUTPUT"
 
-      # One authenticated read of the model list proves both that the key is
-      # set and accepted (401 otherwise) and that the model is still offered.
-      # The key reaches curl on stdin, not in its arguments.
+      # One authenticated read of the model list proves that the key is not
+      # rejected (401 otherwise) and that the model is still offered. The lists
+      # also answer without a key, so this does not prove the key has the Zen
+      # credit or Go plan the model needs; a run without it fails in `Review
+      # with OpenCode`. The key reaches curl on stdin, not in its arguments.
       - name: Check the API key and model
         id: model
         if: steps.gate.outputs.review == 'true'
@@ -235,9 +237,9 @@ jobs:
           jq -e '.data | type == "array"' "$list" >/dev/null 2>&1 \
             || err "$MODELS_URL returned no model list"
           if ! jq -e --arg id "$id" '[.data[].id] | index($id) != null' "$list" >/dev/null; then
-            err "OpenCode does not list the model '$id' (free models are offered for a limited time). Set the model input to an id from $MODELS_URL"
+            err "OpenCode does not list the model '$id' at $MODELS_URL (ids get retired or renamed; free Zen ids are offered for a limited time). Set the model input to an id from that list"
           fi
-          echo "Model $MODEL is listed and the key is accepted."
+          echo "Model $MODEL is listed and the key is not rejected."
 
       # Reads the PR's files from the API, so it runs before checkout. On
       # synchronize the range starts at the head named in this workflow's last

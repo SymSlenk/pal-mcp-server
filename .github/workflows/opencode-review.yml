@@ -6,8 +6,8 @@ on:
 
 jobs:
   opencode-review:
-    # A local copy, because the upstream workflow accepts only Zen models
-    # (opencode/<id>), which are billed to credit, not the Go plan.
+    # A local copy: upstream accepts only Zen ids (opencode/<id>), and paid Zen
+    # ids bill credit. This repo reviews with a Go-plan model instead.
     uses: ./.github/workflows/reusable-opencode-review.yml
     # Explicit, so the scopes do not depend on the repo's default workflow permissions.
     permissions:
