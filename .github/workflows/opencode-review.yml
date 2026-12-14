@@ -14,7 +14,7 @@ jobs:
       contents: read
       pull-requests: write
     with:
-      model: opencode-go/deepseek-v4-pro
+      model: opencode-go/gpt-6-luna
       # The default ruleset requires conversation resolution, so each inline
       # comment would block merging until resolved (laurigates/.github#100).
       inline-comments: false
