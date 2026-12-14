@@ -566,8 +566,9 @@ def _build_registered_provider_classes() -> list[type[ModelProvider]]:
     :func:`server.configure_providers`.
 
     The order matches :attr:`ModelProviderRegistry.PROVIDER_PRIORITY_ORDER`:
-    native APIs first, then the local/self-hosted bridge, then the catch-all
-    aggregator. The imports live inside the function to defer them past the
+    native APIs first, then the Parity5 relay (after OpenAI, so a bare name
+    both serve stays direct), then the local/self-hosted bridge, then the
+    catch-all aggregator. The imports live inside the function to defer them past the
     point where the provider modules themselves import this module.
     """
 
@@ -576,10 +577,12 @@ def _build_registered_provider_classes() -> list[type[ModelProvider]]:
     from .openai import OpenAIModelProvider
     from .opencode_go import OpenCodeGoProvider
     from .openrouter import OpenRouterProvider
+    from .parity5 import Parity5Provider
 
     return [
         GeminiModelProvider,
         OpenAIModelProvider,
+        Parity5Provider,
         CustomProvider,
         OpenCodeGoProvider,
         OpenRouterProvider,
