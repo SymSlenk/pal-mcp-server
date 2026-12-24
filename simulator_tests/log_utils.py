@@ -24,7 +24,7 @@ class LogUtils:
 
     # Start of a server log line: "2026-11-28 14:19:26,303 - ...". Lines without
     # one are continuations (tracebacks) and belong to the entry above them.
-    _LINE_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+    _LINE_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:,\d{3})?")
 
     @classmethod
     def get_server_logs_since(cls, since_time: str | None = None) -> str:
@@ -32,8 +32,9 @@ class LogUtils:
         Get server logs from both main and activity log files.
 
         Args:
-            since_time: Local timestamp ("YYYY-MM-DD HH:MM:SS" or ISO "T" form);
-                only entries at or after that second are returned. None returns
+            since_time: Local timestamp ("YYYY-MM-DD HH:MM:SS" or ISO "T" form,
+                with or without milliseconds); only entries at or after it are
+                returned, compared at the precision given. None returns
                 everything, including earlier runs.
 
         Returns:
@@ -58,13 +59,13 @@ class LogUtils:
             return ""
         if not since_time:
             return text
-        cutoff = since_time.replace("T", " ")[:19]
+        cutoff = since_time.replace("T", " ").replace(".", ",")[:23]
         kept: list[str] = []
         keeping = False
         for line in text.splitlines(keepends=True):
             match = cls._LINE_TIMESTAMP.match(line)
             if match:
-                keeping = match.group(0) >= cutoff
+                keeping = match.group(0)[: len(cutoff)] >= cutoff
             if keeping:
                 kept.append(line)
         return "".join(kept)
