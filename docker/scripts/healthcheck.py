@@ -71,7 +71,8 @@ def check_environment():
         "PARITY5_API_KEY",
     ]
 
-    has_api_key = any(get_env(key) for key in api_keys)
+    # Parity5 registers only with its rule, so its key alone is not a usable provider.
+    has_api_key = any(get_env(key) and (key != "PARITY5_API_KEY" or get_env("PARITY5_RULE")) for key in api_keys)
     if not has_api_key:
         print("No API keys found in environment", file=sys.stderr)
         return False

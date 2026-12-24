@@ -154,7 +154,11 @@ class TestDeploymentScripts:
         assert result.returncode == 0, result.stdout + result.stderr
         assert '"PARITY5_API_KEY"' in (self.scripts_dir / "deploy.ps1").read_text()
 
+        # The key alone registers no provider, so the container must not report healthy.
+        monkeypatch.delenv("PARITY5_RULE", raising=False)
         healthcheck = runpy.run_path(str(self.scripts_dir / "healthcheck.py"))
+        assert not healthcheck["check_environment"]()
+        monkeypatch.setenv("PARITY5_RULE", "proxy_rule")
         assert healthcheck["check_environment"]()
 
     def test_script_parameter_handling(self):
