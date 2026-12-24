@@ -59,6 +59,19 @@ CUSTOM_MODEL_NAME=llama3.2                          # Default model
 - Use standard localhost URLs since the server runs natively
 - Example: `http://localhost:11434/v1` for Ollama
 
+**Option 4: Parity5 (relay that records each call as evidence)**
+```env
+# Both are required. Parity5 holds the vendor credentials, so it needs no vendor key
+PARITY5_API_KEY=your_parity5_api_key_here
+PARITY5_RULE=proxy_rule
+
+# Optional: make Parity5 the only provider. Any value other than false, 0, no, off or empty turns it on.
+# Other providers are not registered, and the server refuses to start if Parity5 cannot
+PARITY5_ONLY=true
+```
+
+A bare model name that Gemini or OpenAI also serves (`gpt-5.5`, for example) goes to that provider when it is configured; use the `p5-` alias (`p5-gpt-5.5`) to reach Parity5.
+
 ### Model Configuration
 
 **Default Model Selection:**
@@ -182,6 +195,9 @@ OPENCODE_GO_ALLOWED_MODELS=glm-5.3,deepseek-v4-pro,deepseek-v4.1-flash
 
 # OpenRouter model restrictions (affects models via custom provider)
 OPENROUTER_ALLOWED_MODELS=opus,sonnet,mistral
+
+# Parity5 model restrictions
+PARITY5_ALLOWED_MODELS=p5-gpt-5.5,p5-grok
 ```
 
 **Blocking individual models:** `DISABLED_MODELS` is one global blocklist, applied after the allowlists: the models in use are the allowlist (or every model, when it is unset) minus the blocklist. Use it to drop a few models without listing every model you keep.
@@ -246,6 +262,7 @@ OPENAI_ALLOWED_MODELS=gpt-5.3-codex-spark,gpt-6-luna,gpt-6.1-terra
 OPENAI_MODELS_CONFIG_PATH=/path/to/openai_models.json
 GEMINI_MODELS_CONFIG_PATH=/path/to/gemini_models.json
 OPENROUTER_MODELS_CONFIG_PATH=/path/to/openrouter_models.json
+PARITY5_MODELS_CONFIG_PATH=/path/to/parity5_models.json
 CUSTOM_MODELS_CONFIG_PATH=/path/to/custom_models.json
 ```
 
