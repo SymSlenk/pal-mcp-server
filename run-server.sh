@@ -140,6 +140,11 @@ check_api_keys() {
         placeholder="${pair##*:}"
         current="${!key_name:-}"
         if [[ -n "$current" && "$current" != "$placeholder" ]]; then
+            # Parity5 registers only when its rule is set as well.
+            if [[ "$key_name" == "PARITY5_API_KEY" && -z "${PARITY5_RULE:-}" ]]; then
+                print_warning "PARITY5_API_KEY is set but PARITY5_RULE is not; Parity5 will not register"
+                continue
+            fi
             print_success "$key_name configured"
             has_real_key=1
         fi

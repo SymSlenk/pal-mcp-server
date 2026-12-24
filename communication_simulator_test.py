@@ -291,9 +291,17 @@ class CommunicationSimulator:
                 "OPENROUTER_API_KEY",
             )
             # Parity5 registers only with its rule as well as its key.
-            if not any(
-                os.environ.get(var) and (var != "PARITY5_API_KEY" or os.environ.get("PARITY5_RULE"))
-                for var in provider_env_vars
+            parity5_ready = bool(os.environ.get("PARITY5_API_KEY") and os.environ.get("PARITY5_RULE"))
+            # Same truthiness as utils.env.parity5_only_enabled (not imported: it loads .env on import).
+            if os.environ.get("PARITY5_ONLY", "").strip().lower() not in ("", "false", "0", "no", "off"):
+                if not parity5_ready:
+                    self.logger.error(
+                        "PARITY5_ONLY is on but PARITY5_API_KEY and PARITY5_RULE are not both set - "
+                        "the MCP server will exit on startup (only-mode skips every other provider)."
+                    )
+                    return False
+            elif not any(
+                parity5_ready if var == "PARITY5_API_KEY" else os.environ.get(var) for var in provider_env_vars
             ):
                 self.logger.error("No provider is configured - the MCP server will exit on startup.")
                 self.logger.error(
