@@ -248,8 +248,10 @@ prompt, then each earlier turn's user message exactly as it was sent (stored as
 j+1 is request j plus two messages (`tests/test_message_history_e2e.py`). Earlier turns'
 files stay in the message that attached them, so they are read from disk once, when sent.
 Falls back to the rendered history for a reply stored without `sent_prompt`, a cross-tool
-thread or a chained thread. Not yet handled: compaction when the messages outgrow the
-history budget, workflow tools, and an explicit breakpoint.
+thread or a chained thread. When the replayed exchanges outgrow the history budget,
+`_compaction_start` drops the oldest whole exchanges down to 60% of it in one step, the
+same rule as the rendered history, so requests keep appending between compactions (#283).
+Not yet handled: workflow tools, and an explicit breakpoint.
 
 Not planned: Gemini explicit `CachedContent` (implicit caching is already on for every
 listed Gemini model, and explicit caching adds per-hour storage cost and a lifecycle per
@@ -433,8 +435,9 @@ called through the `google-genai` SDK, and the response was passed to PAL's
 
 On both models `prompt_token_count` was the same on the miss and the hit, so it
 includes cached tokens, and the hit ratio's denominator needs no correction on
-the Gemini API path. Thinking tokens (`thoughts_token_count`) are missing from
-PAL's output and total counts: #258.
+the Gemini API path. PAL counts thinking tokens (`thoughts_token_count`) as output
+and takes the total from `total_token_count` (#258); calls recorded before that fix
+under-count both.
 
 Offline baseline, `just cache-prefix` on the Stage 0 code: every gate (G0–G5, G7)
 fails, as described above. Consecutive chat continuations share 5,799 characters
