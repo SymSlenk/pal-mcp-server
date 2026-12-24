@@ -209,6 +209,46 @@ def test_discovery_gives_a_shared_name_to_the_provider_that_serves_it(monkeypatc
 
 
 @pytest.mark.parametrize(
+    ("allowlist", "label", "shared"),
+    [
+        ({"PARITY5_ALLOWED_MODELS": "gpt-5.5", **PARITY5_ENV}, "Parity5", "gpt-5.5"),
+        (
+            {"OPENCODE_GO_ALLOWED_MODELS": "gpt-6-luna,glm-5.3", "OPENCODE_API_KEY": "real-opencode"},
+            "OpenCode Go",
+            "gpt-6-luna",
+        ),
+        ({"OPENAI_ALLOWED_MODELS": "gpt-5.5", **PARITY5_ENV}, "OpenAI", "gpt-5.5"),
+    ],
+    ids=["parity5", "opencode_go", "openai"],
+)
+async def test_an_allowlisted_name_two_providers_own_stays_listed(
+    monkeypatch, empty_registry, allowlist, label, shared
+):
+    _set_env(monkeypatch, {"OPENAI_API_KEY": "real-openai"}, allowlist)
+    server.configure_providers()
+
+    summaries, _, _ = ChatTool()._get_ranked_model_summaries(limit=1000)
+    assert shared in [summary.split(" (")[0] for summary in summaries]
+    for name, provider_type in ModelProviderRegistry.get_available_models().items():
+        assert ModelProviderRegistry.get_provider_for_model(name).get_provider_type() is provider_type, name
+
+    (section,) = [part for part in (await _listmodels()).split("\n## ") if part.startswith(label)]
+    assert "**Models (policy restricted)**" in section
+    assert f"- `{shared}`" in section
+
+
+def test_schema_names_parity5_models_by_the_alias_that_reaches_them(monkeypatch, empty_registry):
+    allowlists = {"OPENAI_ALLOWED_MODELS": "gpt-6-luna,gpt-5.5", "PARITY5_ALLOWED_MODELS": "p5-gpt-5.5,p5-grok"}
+    _set_env(monkeypatch, {"OPENAI_API_KEY": "real-openai"}, PARITY5_ENV, allowlists)
+    server.configure_providers()
+
+    description = ChatTool().get_input_schema()["properties"]["model"]["description"]
+
+    for name in ("gpt-5.5", "gpt-6-luna", "p5-gpt-5.5", "grok-4.6"):
+        assert f" {name} (score" in description
+
+
+@pytest.mark.parametrize(
     ("env", "warns"),
     [
         ({"PARITY5_ONLY": "TRUE"}, True),
