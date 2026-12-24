@@ -17,6 +17,7 @@ import pytest
 import server
 import utils.model_restrictions as model_restrictions
 from providers.openai import OpenAIModelProvider
+from providers.parity5 import Parity5Provider
 from providers.registry import ModelProviderRegistry
 from providers.shared import ProviderType
 from tools.chat import ChatTool
@@ -42,6 +43,17 @@ class TestFallback:
     def test_alias_resolves_to_canonical_name(self, monkeypatch):
         _set(monkeypatch, "PREFERRED_MODELS", "nano")
         assert ModelProviderRegistry.get_preferred_fallback_model() == "gpt-6-luna"
+
+    def test_alias_of_a_name_another_provider_serves_is_kept(self, monkeypatch):
+        monkeypatch.setenv("PARITY5_API_KEY", "real-parity5")
+        monkeypatch.setenv("PARITY5_RULE", "rule-123")
+        ModelProviderRegistry.register_provider(ProviderType.PARITY5, Parity5Provider)
+        _set(monkeypatch, "PREFERRED_MODELS", "p5-gpt-5.5")
+
+        name = ModelProviderRegistry.get_preferred_fallback_model()
+
+        assert ModelProviderRegistry.get_provider_for_model(name).get_provider_type() is ProviderType.PARITY5
+        assert _summary_names()[0][0] == name
 
     def test_unknown_and_unconfigured_entries_are_skipped(self, monkeypatch):
         # openai/gpt-5.2 is an OpenRouter model; OpenRouter is not configured.

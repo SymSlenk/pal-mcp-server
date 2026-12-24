@@ -13,3 +13,4 @@ class ProviderType(Enum):
     OPENROUTER = "openrouter"
     CUSTOM = "custom"
     OPENCODE_GO = "opencode_go"
+    PARITY5 = "parity5"

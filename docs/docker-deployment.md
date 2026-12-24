@@ -42,6 +42,8 @@ OPENAI_API_KEY=your_openai_api_key_here
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 ```
 
+Compose also passes `PARITY5_API_KEY`, `PARITY5_RULE`, `PARITY5_ONLY` and `PARITY5_ALLOWED_MODELS` to the container.
+
 ### Optional Configuration
 
 ```env

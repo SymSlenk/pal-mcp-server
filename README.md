@@ -126,8 +126,13 @@ PAL activates any provider that has credentials in your `.env`. Set the environm
 | Gemini | `GEMINI_API_KEY` | `GEMINI_BASE_URL`, `GOOGLE_ALLOWED_MODELS` |
 | OpenAI | `OPENAI_API_KEY` | `OPENAI_ALLOWED_MODELS` |
 | OpenCode Go | `OPENCODE_API_KEY` | `OPENCODE_GO_ALLOWED_MODELS`, `OPENCODE_GO_MODELS_CONFIG_PATH` |
+| Parity5 | `PARITY5_API_KEY`, `PARITY5_RULE` | `PARITY5_ONLY`, `PARITY5_ALLOWED_MODELS`, `PARITY5_MODELS_CONFIG_PATH` |
 | OpenRouter | `OPENROUTER_API_KEY` | `OPENROUTER_ALLOWED_MODELS`, `OPENROUTER_MODELS_CONFIG_PATH` |
 | Local/Custom (Ollama, vLLM, LM Studio) | `CUSTOM_API_URL` | `CUSTOM_API_KEY` (empty for Ollama), `CUSTOM_MODEL_NAME`, `CUSTOM_ALLOWED_MODELS`, `CUSTOM_MODELS_CONFIG_PATH` |
+
+**Parity5.** The Parity5 provider sends model calls through the [Parity5](https://api.parity5.ai) relay, which records each call as evidence under your tenant. Parity5 holds the vendor credentials: you set no vendor key for it, and PAL never sends one. Its models are listed in `conf/parity5_models.json` (OpenAI and xAI Grok for now). Each has a `p5-` alias, such as `p5-gpt-5.5` or `p5-grok`. Parity5 rejects a request in which a single message or image is over 16 MiB of characters, so PAL refuses such a request before sending it. xAI rejects images under 512 total pixels. A bare model name that Gemini or OpenAI also serves (`gpt-5.5`, for example) goes to that provider when it is configured, so use the `p5-` name to reach Parity5. A bare name Parity5 shares with OpenRouter, Custom or OpenCode Go (`grok-4.6`, for example) goes to Parity5.
+
+Set `PARITY5_ONLY=true` to make Parity5 the only provider. Because it is a security gate, any value other than `false`, `0`, `no`, `off` or empty turns it on. The other providers are not registered even when their keys are set, and the server refuses to start if Parity5 cannot (no fallback to direct keys). The `clink` tool is not affected: the Claude, Codex and Gemini CLIs it runs keep their own subscriptions and do not go through Parity5.
 
 **Removed providers.** These keys are ignored, and the server logs a warning at startup when one is set:
 

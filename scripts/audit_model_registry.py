@@ -99,6 +99,7 @@ class Target:
     reason: str = ""  # why unverifiable, when applicable
     module: str = ""  # providers/<module>, checked for stale hardcoded ids
     gateway: str = ""  # GATEWAYS key that supersedes ``source`` when its catalog was fetched
+    extra_fields: frozenset[str] = frozenset()  # non-capability keys its registry reads (_extra_keys)
 
 
 TARGETS: tuple[Target, ...] = (
@@ -122,6 +123,14 @@ TARGETS: tuple[Target, ...] = (
         "unverifiable",
         label="Custom",
         reason="user-supplied local endpoints (Ollama, vLLM)",
+    ),
+    Target(
+        "parity5_models.json",
+        "unverifiable",
+        label="Parity5",
+        reason="hand-pinned relay catalog with no public source",
+        module="parity5.py",
+        extra_fields=frozenset({"proxy_provider"}),
     ),
 )
 
@@ -176,6 +185,7 @@ NON_MODEL_LITERALS = frozenset(
         "http/1.1",
         "http/2",
         "base-64",
+        "parity5-unused",  # the SDK api_key filler in providers/parity5.py
     }
 )
 
@@ -462,14 +472,16 @@ def check_aliases(filename: str, models: list[dict[str, Any]]) -> list[Finding]:
     return out
 
 
-def check_schema(filename: str, models: list[dict[str, Any]]) -> list[Finding]:
+def check_schema(
+    filename: str, models: list[dict[str, Any]], extra_fields: frozenset[str] = frozenset()
+) -> list[Finding]:
     """Unknown keys are dropped silently by the registry -- surface them."""
     out: list[Finding] = []
     for m in models:
         name = m.get("model_name", "?")
         if not m.get("model_name"):
             out.append(Finding("schema", filename, "?", "entry has no model_name"))
-        unknown = sorted(set(m) - CAPABILITY_FIELDS)
+        unknown = sorted(set(m) - CAPABILITY_FIELDS - extra_fields)
         if unknown:
             out.append(
                 Finding(
@@ -545,7 +557,7 @@ def audit_target(target: Target, catalogs: dict[str, Any], top_n: int) -> tuple[
         return findings, meta
 
     findings.extend(check_aliases(target.filename, models))
-    findings.extend(check_schema(target.filename, models))
+    findings.extend(check_schema(target.filename, models, target.extra_fields))
     if target.module:
         findings.extend(check_provider_references(target.filename, target.module, models))
 
