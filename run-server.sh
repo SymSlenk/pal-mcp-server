@@ -157,7 +157,7 @@ check_api_keys() {
     fi
 
     # Same truthiness as utils.env.parity5_only_enabled.
-    parity5_only=$(printf '%s' "${PARITY5_ONLY:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+    parity5_only=$(printf '%s' "${PARITY5_ONLY:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
     case "$parity5_only" in
         ""|false|0|no|off) ;;
         *)

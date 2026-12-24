@@ -255,7 +255,8 @@ def test_schema_names_parity5_models_by_the_alias_that_reaches_them(monkeypatch,
         ({"PARITY5_ONLY": "1", "PARITY5_API_KEY": "real-parity5"}, True),
         ({"PARITY5_ONLY": "1", "PARITY5_RULE": "r", "PARITY5_API_KEY": Parity5Provider.API_KEY_PLACEHOLDER}, True),
         ({"PARITY5_ONLY": "true", **PARITY5_ENV}, False),
-        ({"PARITY5_ONLY": "Off"}, False),
+        ({"PARITY5_ONLY": "n o"}, True),  # on in parity5_only_enabled too, which trims only the ends
+        ({"PARITY5_ONLY": " Off "}, False),
         ({}, False),
     ],
 )
