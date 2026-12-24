@@ -214,9 +214,11 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         self, resolved_model_name: str, thinking_mode: str, model_config: ModelCapabilities | None
     ) -> types.ThinkingConfig | None:
         """Map a PAL thinking mode onto the control this model generation accepts."""
+        # A recorded level set means the model takes thinking_level, whatever its
+        # id looks like: gemini-helium carries no generation number to match.
+        supported_levels = model_config.supported_thinking_levels if model_config else None
         generation = _GEMINI_GENERATION.match(resolved_model_name)
-        if generation and int(generation.group(1)) >= 3:
-            supported_levels = model_config.supported_thinking_levels if model_config else None
+        if supported_levels or (generation and int(generation.group(1)) >= 3):
             if supported_levels:
                 level_name = self._clamp_thinking_level(thinking_mode, supported_levels)
                 if level_name is None:
@@ -382,7 +384,18 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
                         usage["output_tokens"] = value
                 except (AttributeError, TypeError):
                     pass
-                if input_tokens is not None and output_tokens is not None:
+                # Gemini reports thinking tokens apart from the candidates but bills
+                # them as output, so count them there, as OpenAI's own output counts
+                # do (issue #258). A reply cut off while thinking has only these.
+                thoughts = int_field(metadata, "thoughts_token_count")
+                if thoughts:
+                    output_tokens = (output_tokens or 0) + thoughts
+                    usage["output_tokens"] = output_tokens
+                # The provider's total also covers tool-use prompt tokens.
+                total_tokens = int_field(metadata, "total_token_count")
+                if total_tokens is not None:
+                    usage["total_tokens"] = total_tokens
+                elif input_tokens is not None and output_tokens is not None:
                     usage["total_tokens"] = input_tokens + output_tokens
                 # The SDK omits cached_content_token_count on a cache miss, so a
                 # response that reported counts but not this field is a miss: 0,
