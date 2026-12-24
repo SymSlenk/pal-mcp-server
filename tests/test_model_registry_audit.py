@@ -365,6 +365,19 @@ class TestAliasAndSchemaChecks:
         findings = audit.check_schema("x.json", [{"aliases": ["x"]}])
         assert any("no model_name" in f.detail for f in findings)
 
+    def test_a_targets_extra_fields_are_not_unknown(self):
+        models = [{"model_name": "m", "proxy_provider": "openai", "bogus_field": 1}]
+        (finding,) = audit.check_schema("x.json", models, frozenset({"proxy_provider"}))
+        assert "bogus_field" in finding.detail
+        assert "proxy_provider" not in finding.detail
+
+    def test_target_extra_fields_match_the_registry(self):
+        """The script's copy of a registry's extra keys; drift makes the SCHEMA check lie."""
+        from providers.registries.parity5 import Parity5ModelRegistry
+
+        target = next(t for t in audit.TARGETS if t.filename == "parity5_models.json")
+        assert target.extra_fields == Parity5ModelRegistry()._extra_keys()
+
 
 class TestUnverifiableTargets:
     def test_unverifiable_target_still_runs_local_checks(self, conf_dir, catalogs):
@@ -478,7 +491,7 @@ class TestRealConfigs:
     def test_shipped_configs_use_only_capability_fields(self):
         for target in audit.TARGETS:
             models, _ = audit.read_config(audit.CONF_DIR / target.filename)
-            assert audit.check_schema(target.filename, models) == []
+            assert audit.check_schema(target.filename, models, target.extra_fields) == []
 
 
 def test_capability_fields_match_dataclass():
