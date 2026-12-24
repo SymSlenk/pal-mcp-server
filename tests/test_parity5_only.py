@@ -2,6 +2,9 @@
 
 import json
 import logging
+import os
+import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -203,6 +206,31 @@ def test_discovery_gives_a_shared_name_to_the_provider_that_serves_it(monkeypatc
     assert models["p5-gpt-5.5"] is ProviderType.PARITY5
     for name in ("gpt-5.5", "p5-gpt-5.5"):
         assert ModelProviderRegistry.get_provider_for_model(name).get_provider_type() is models[name]
+
+
+@pytest.mark.parametrize(
+    ("env", "warns"),
+    [
+        ({"PARITY5_ONLY": "TRUE"}, True),
+        ({"PARITY5_ONLY": "1", "PARITY5_API_KEY": "real-parity5"}, True),
+        ({"PARITY5_ONLY": "1", "PARITY5_RULE": "r", "PARITY5_API_KEY": Parity5Provider.API_KEY_PLACEHOLDER}, True),
+        ({"PARITY5_ONLY": "true", **PARITY5_ENV}, False),
+        ({"PARITY5_ONLY": "Off"}, False),
+        ({}, False),
+    ],
+)
+def test_run_server_warns_when_only_mode_cannot_start(tmp_path, env, warns):
+    script = Path(__file__).resolve().parent.parent / "run-server.sh"
+    result = subprocess.run(
+        ["bash", "-c", 'source "$1"; check_api_keys', "bash", str(script)],
+        cwd=tmp_path,  # no .env here
+        env={"PATH": os.environ["PATH"], "OPENAI_API_KEY": "real-openai", **env},
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.count("the server will not start") == int(warns)
 
 
 def test_only_mode_startup_error_names_the_real_cause(monkeypatch, empty_registry):

@@ -290,8 +290,11 @@ class CommunicationSimulator:
                 "PARITY5_API_KEY",
                 "OPENROUTER_API_KEY",
             )
-            # Parity5 registers only with its rule as well as its key.
-            parity5_ready = bool(os.environ.get("PARITY5_API_KEY") and os.environ.get("PARITY5_RULE"))
+            # Parity5 registers only with its rule as well as its key, and not with the .env.example placeholder.
+            parity5_ready = bool(
+                os.environ.get("PARITY5_API_KEY") not in (None, "", "your_parity5_api_key_here")
+                and os.environ.get("PARITY5_RULE")
+            )
             # Same truthiness as utils.env.parity5_only_enabled (not imported: it loads .env on import).
             if os.environ.get("PARITY5_ONLY", "").strip().lower() not in ("", "false", "0", "no", "off"):
                 if not parity5_ready:

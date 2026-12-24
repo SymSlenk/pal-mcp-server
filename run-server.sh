@@ -124,7 +124,7 @@ setup_env_file() {
 
 # Warn (do not fail) if all keys are still placeholders.
 check_api_keys() {
-    local has_real_key=0
+    local has_real_key=0 parity5_ready=0 parity5_only
     local key_name placeholder current
 
     if [[ -f .env ]]; then
@@ -145,6 +145,7 @@ check_api_keys() {
                 print_warning "PARITY5_API_KEY is set but PARITY5_RULE is not; Parity5 will not register"
                 continue
             fi
+            [[ "$key_name" == "PARITY5_API_KEY" ]] && parity5_ready=1
             print_success "$key_name configured"
             has_real_key=1
         fi
@@ -154,6 +155,17 @@ check_api_keys() {
         print_success "CUSTOM_API_URL configured: $CUSTOM_API_URL"
         has_real_key=1
     fi
+
+    # Same truthiness as utils.env.parity5_only_enabled.
+    parity5_only=$(printf '%s' "${PARITY5_ONLY:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+    case "$parity5_only" in
+        ""|false|0|no|off) ;;
+        *)
+            if [[ $parity5_ready -eq 0 ]]; then
+                print_warning "PARITY5_ONLY is on but PARITY5_API_KEY and PARITY5_RULE are not both set; the server will not start"
+            fi
+            ;;
+    esac
 
     if [[ $has_real_key -eq 0 ]]; then
         print_warning "No real API keys detected in .env (all values look like placeholders)"

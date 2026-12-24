@@ -150,7 +150,7 @@ def schr(texts: list[str]) -> float | None:
 def _prepare_environment(base_url: str, state_dir: Path, workspace: Path) -> None:
     """Point the server at the stub and nothing else; must run before importing it."""
     for key in PROVIDER_KEYS:
-        os.environ.pop(key, None)
+        os.environ[key] = ""  # not removed: utils.env would restore it from .env
     os.environ.update(
         {
             "CUSTOM_API_URL": base_url,

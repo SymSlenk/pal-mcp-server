@@ -98,12 +98,15 @@ class TestCIMode:
         assert set(simulator.test_results) == set(TEST_REGISTRY)
 
 
-@pytest.mark.parametrize(("rule", "ready"), [(None, False), ("proxy_rule", True)])
-def test_preflight_counts_parity5_only_with_its_rule(monkeypatch, rule, ready):
+@pytest.mark.parametrize(
+    ("key", "rule", "ready"),
+    [("p5_key", None, False), ("p5_key", "proxy_rule", True), ("your_parity5_api_key_here", "proxy_rule", False)],
+)
+def test_preflight_counts_parity5_only_with_its_rule(monkeypatch, key, rule, ready):
     """Key without rule registers no provider, so the server would exit after the preflight passed."""
     for var in ("GEMINI_API_KEY", "OPENAI_API_KEY", "CUSTOM_API_URL", "OPENCODE_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setenv("PARITY5_API_KEY", "p5_key")
+    monkeypatch.setenv("PARITY5_API_KEY", key)
     if rule:
         monkeypatch.setenv("PARITY5_RULE", rule)
     else:
@@ -116,14 +119,17 @@ def test_preflight_counts_parity5_only_with_its_rule(monkeypatch, rule, ready):
     assert simulator._verify_server_environment() is ready
 
 
-@pytest.mark.parametrize(("rule", "ready"), [(None, False), ("proxy_rule", True)])
-def test_preflight_in_parity5_only_mode_ignores_direct_keys(monkeypatch, rule, ready):
+@pytest.mark.parametrize(
+    ("key", "rule", "ready"),
+    [("p5_key", None, False), ("p5_key", "proxy_rule", True), ("your_parity5_api_key_here", "proxy_rule", False)],
+)
+def test_preflight_in_parity5_only_mode_ignores_direct_keys(monkeypatch, key, rule, ready):
     """Only-mode skips direct providers, so a direct key must not make an incomplete Parity5 setup look ready."""
     for var in ("OPENAI_API_KEY", "CUSTOM_API_URL", "OPENCODE_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("GEMINI_API_KEY", "direct_key")
     monkeypatch.setenv("PARITY5_ONLY", "true")
-    monkeypatch.setenv("PARITY5_API_KEY", "p5_key")
+    monkeypatch.setenv("PARITY5_API_KEY", key)
     if rule:
         monkeypatch.setenv("PARITY5_RULE", rule)
     else:
