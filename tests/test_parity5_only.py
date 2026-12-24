@@ -157,6 +157,17 @@ def test_a_malformed_catalog_fails_startup_naming_the_file(monkeypatch, empty_re
     assert str(bad) in str(excinfo.value)
 
 
+def test_schema_ignores_a_leftover_openai_allowlist(monkeypatch, empty_registry):
+    _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": "true", "OPENAI_ALLOWED_MODELS": "gpt-6-luna"})
+    server.configure_providers()
+
+    description = ChatTool().get_input_schema()["properties"]["model"]["description"]
+
+    assert "Policy allows only" not in description
+    assert "gpt-6-luna" not in description
+    assert "gpt-5.5 (score" in description
+
+
 def test_only_mode_startup_error_names_the_real_cause(monkeypatch, empty_registry):
     _set_env(monkeypatch, PARITY5_ENV, {"PARITY5_ONLY": "true"})
 

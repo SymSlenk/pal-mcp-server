@@ -375,15 +375,14 @@ class BaseTool(ABC):
 
             restriction_service = get_restriction_service()
             if restriction_service:
-                from providers.shared import ProviderType
-
-                for provider_type in ProviderType:
+                for provider_type in ModelProviderRegistry.get_available_providers():
                     allowed = restriction_service.get_allowed_models(provider_type)
                     if allowed:
                         allowed_map[provider_type] = {name.lower() for name in allowed if name}
         except Exception:
             allowed_map = {}
 
+        preferred = ModelProviderRegistry.get_available_preferred_models()
         filtered: list[tuple[int, str, Any]] = []
         seen_normalized: set[str] = set()
 
@@ -399,6 +398,10 @@ class BaseTool(ABC):
                 allowed_set = allowed_map[provider_type]
                 if canonical_lower not in allowed_set and alias_lower not in allowed_set:
                     continue
+
+            # A preferred alias whose canonical name routes to another provider is listed under the alias.
+            if alias_lower in preferred:
+                canonical_name = model_name
 
             normalized = self._normalize_model_identifier(canonical_name)
             if normalized in seen_normalized:
@@ -453,7 +456,10 @@ class BaseTool(ABC):
         """
 
         notes: list[str] = []
+        registered = ModelProviderRegistry.get_available_providers()
         for provider_type in ProviderType:
+            if provider_type not in registered:
+                continue
             for env_var in ModelRestrictionService.env_vars_for(provider_type):
                 # The policy's own parser, so entries read lowercased and deduplicated as matched.
                 models = sorted(parse_allowed_models(get_env(env_var)))
