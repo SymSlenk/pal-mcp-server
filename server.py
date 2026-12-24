@@ -487,6 +487,12 @@ def configure_providers():
     skipped_for_parity5: list[str] = []
     parity5_failure: Exception | None = None
 
+    if parity5_only:
+        # An earlier call may have registered direct providers.
+        for provider_type in ModelProviderRegistry.get_available_providers():
+            if provider_type is not ProviderType.PARITY5:
+                ModelProviderRegistry.unregister_provider(provider_type)
+
     for provider_cls in REGISTERED_PROVIDER_CLASSES:
         if parity5_only and provider_cls.provider_type() is not ProviderType.PARITY5:
             if any(get_env(var) for var in provider_cls.gating_env_vars()):
@@ -505,6 +511,10 @@ def configure_providers():
                 parity5_failure = exc
             continue
         if provider is None:
+            continue
+        if parity5_only and not provider.get_all_model_capabilities():
+            catalog = get_env("PARITY5_MODELS_CONFIG_PATH") or "conf/parity5_models.json"
+            parity5_failure = ValueError(f"its model catalog {catalog} is missing or has no models")
             continue
         provider_type = provider.get_provider_type()
         ModelProviderRegistry.register_provider(provider_type, provider)

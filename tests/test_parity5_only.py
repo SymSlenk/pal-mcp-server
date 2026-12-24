@@ -157,6 +157,31 @@ def test_a_malformed_catalog_fails_startup_naming_the_file(monkeypatch, empty_re
     assert str(bad) in str(excinfo.value)
 
 
+def test_only_mode_fails_startup_on_a_missing_catalog(monkeypatch, empty_registry, tmp_path):
+    missing = tmp_path / "missing.json"
+    _set_env(monkeypatch, PARITY5_ENV, {"PARITY5_ONLY": "true", "PARITY5_MODELS_CONFIG_PATH": str(missing)})
+    monkeypatch.setattr(Parity5Provider, "_registry", None)  # both restored after the test
+    monkeypatch.setattr(Parity5Provider, "MODEL_CAPABILITIES", {})
+
+    with pytest.raises(RuntimeError, match="PARITY5_ONLY=true but the Parity5 provider could not start") as excinfo:
+        server.configure_providers()
+
+    assert str(missing) in str(excinfo.value)
+    assert ModelProviderRegistry.get_available_providers() == []
+
+
+def test_turning_only_mode_on_drops_direct_providers_from_an_earlier_call(monkeypatch, empty_registry):
+    _set_env(monkeypatch, {"OPENAI_API_KEY": "real-openai"}, PARITY5_ENV)
+    server.configure_providers()
+    assert ProviderType.OPENAI in ModelProviderRegistry.get_available_providers()
+
+    monkeypatch.setenv("PARITY5_ONLY", "true")
+    server.configure_providers()
+
+    assert ModelProviderRegistry.get_available_providers() == [ProviderType.PARITY5]
+    assert ModelProviderRegistry.get_provider(ProviderType.OPENAI) is None
+
+
 def test_schema_ignores_a_leftover_openai_allowlist(monkeypatch, empty_registry):
     _set_env(monkeypatch, DIRECT_ENV, PARITY5_ENV, {"PARITY5_ONLY": "true", "OPENAI_ALLOWED_MODELS": "gpt-6-luna"})
     server.configure_providers()
