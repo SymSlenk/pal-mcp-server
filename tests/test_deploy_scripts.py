@@ -168,14 +168,18 @@ class TestDeploymentScripts:
         monkeypatch.setenv("OPENAI_API_KEY", "short")
         assert healthy()
         monkeypatch.setenv("PARITY5_API_KEY", "your_parity5_api_key_here")
+        assert deploy_check() == 1
         assert not healthy()
         monkeypatch.setenv("PARITY5_API_KEY", "real-parity5-key")
 
         # The key alone registers no provider; in only-mode a direct key does not stand in for it.
-        monkeypatch.delenv("PARITY5_RULE", raising=False)
+        monkeypatch.setenv("PARITY5_RULE", " ")
         monkeypatch.setenv("OPENAI_API_KEY", "real-openai-key")
         assert deploy_check() == 1
         assert not healthy()
+        monkeypatch.setenv("PARITY5_ONLY", "n o")  # on, as utils.env.parity5_only_enabled reads it
+        assert deploy_check() == 1
+        monkeypatch.delenv("PARITY5_RULE")
         monkeypatch.delenv("PARITY5_ONLY")
         monkeypatch.delenv("OPENAI_API_KEY")
         assert deploy_check() == 1

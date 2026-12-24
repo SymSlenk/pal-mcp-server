@@ -78,7 +78,10 @@ def check_environment():
     # Parity5 registers only with its rule and a real key, so its key alone is not a usable provider.
     has_api_key = any(
         get_env(key)
-        and (key != "PARITY5_API_KEY" or (get_env("PARITY5_RULE") and get_env(key) != "your_parity5_api_key_here"))
+        and (
+            key != "PARITY5_API_KEY"
+            or ((get_env("PARITY5_RULE") or "").strip() and get_env(key) != "your_parity5_api_key_here")
+        )
         for key in api_keys
     )
     if not has_api_key:

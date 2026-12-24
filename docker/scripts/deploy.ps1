@@ -37,8 +37,9 @@ function Test-EnvironmentVariables {
         "PARITY5_API_KEY"
     )
     
-    # Parity5 registers only with its rule, so its key alone does not count.
+    # Parity5 registers only with its rule, and a real key, so its key alone does not count.
     $hasApiKey = ![string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("PARITY5_API_KEY")) -and
+        [Environment]::GetEnvironmentVariable("PARITY5_API_KEY") -ne "your_parity5_api_key_here" -and
         ![string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("PARITY5_RULE"))
 
     # Same truthiness as utils.env.parity5_only_enabled; in only-mode the server ignores every other key.

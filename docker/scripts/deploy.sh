@@ -14,14 +14,14 @@ check_env_vars() {
     # At least one of these API keys must be set
     local required_vars=("GEMINI_API_KEY" "GOOGLE_API_KEY" "OPENAI_API_KEY" "OPENROUTER_API_KEY" "PARITY5_API_KEY")
     
-    # Parity5 registers only with its rule, so its key alone does not count.
+    # Parity5 registers only with its rule and a real key, so its key alone does not count.
     local has_api_key=false
-    if [[ -n "${PARITY5_API_KEY:-}" && -n "${PARITY5_RULE:-}" ]]; then
+    if [[ -n "${PARITY5_API_KEY:-}" && "${PARITY5_API_KEY:-}" != "your_parity5_api_key_here" && "${PARITY5_RULE:-}" =~ [^[:space:]] ]]; then
         has_api_key=true
     fi
 
     # Same truthiness as utils.env.parity5_only_enabled; in only-mode the server ignores every other key.
-    case "$(printf '%s' "${PARITY5_ONLY:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+    case "$(printf '%s' "${PARITY5_ONLY:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')" in
         ""|false|0|no|off)
             for var in "${required_vars[@]}"; do
                 if [[ "$var" != "PARITY5_API_KEY" && -n "${!var:-}" ]]; then
