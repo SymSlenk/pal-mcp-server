@@ -33,7 +33,8 @@ function Test-EnvironmentVariables {
         "GEMINI_API_KEY",
         "GOOGLE_API_KEY", 
         "OPENAI_API_KEY",
-        "OPENROUTER_API_KEY"
+        "OPENROUTER_API_KEY",
+        "PARITY5_API_KEY"
     )
     
     $hasApiKey = $false

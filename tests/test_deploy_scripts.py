@@ -2,6 +2,7 @@
 Tests for Docker deployment scripts
 """
 
+import runpy
 import subprocess
 from pathlib import Path
 from unittest.mock import patch
@@ -139,6 +140,22 @@ class TestDeploymentScripts:
         for cmd in compose_commands:
             result = subprocess.run(cmd, capture_output=True)
             assert result.returncode == 0
+
+    def test_parity5_key_satisfies_the_api_key_checks(self, monkeypatch):
+        """A Parity5-only setup must deploy and report healthy"""
+        for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
+            monkeypatch.delenv(var, raising=False)
+        monkeypatch.setenv("PARITY5_API_KEY", "real-parity5-key")
+
+        extract = 'eval "$(sed -n "/^check_env_vars()/,/^}/p" "$1")"; declare -F check_env_vars && check_env_vars'
+        result = subprocess.run(
+            ["bash", "-c", extract, "bash", str(self.scripts_dir / "deploy.sh")], capture_output=True, text=True
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert '"PARITY5_API_KEY"' in (self.scripts_dir / "deploy.ps1").read_text()
+
+        healthcheck = runpy.run_path(str(self.scripts_dir / "healthcheck.py"))
+        assert healthcheck["check_environment"]()
 
     def test_script_parameter_handling(self):
         """Test script parameter and option handling"""
