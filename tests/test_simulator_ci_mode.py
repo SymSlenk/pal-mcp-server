@@ -14,6 +14,7 @@ These run in the normal unit suite: nothing here starts a server or needs a key.
 """
 
 import ast
+import sys
 from pathlib import Path
 
 import pytest
@@ -95,3 +96,21 @@ class TestCIMode:
     def test_full_run_still_covers_every_scenario(self):
         simulator = CommunicationSimulator()
         assert set(simulator.test_results) == set(TEST_REGISTRY)
+
+
+@pytest.mark.parametrize(("rule", "ready"), [(None, False), ("proxy_rule", True)])
+def test_preflight_counts_parity5_only_with_its_rule(monkeypatch, rule, ready):
+    """Key without rule registers no provider, so the server would exit after the preflight passed."""
+    for var in ("GEMINI_API_KEY", "OPENAI_API_KEY", "CUSTOM_API_URL", "OPENCODE_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("PARITY5_API_KEY", "p5_key")
+    if rule:
+        monkeypatch.setenv("PARITY5_RULE", rule)
+    else:
+        monkeypatch.delenv("PARITY5_RULE", raising=False)
+    monkeypatch.chdir(Path(__file__).resolve().parent.parent)
+
+    simulator = CommunicationSimulator()
+    simulator.python_path = sys.executable
+
+    assert simulator._verify_server_environment() is ready

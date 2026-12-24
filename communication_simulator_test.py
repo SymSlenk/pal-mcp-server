@@ -290,9 +290,15 @@ class CommunicationSimulator:
                 "PARITY5_API_KEY",
                 "OPENROUTER_API_KEY",
             )
-            if not any(os.environ.get(var) for var in provider_env_vars):
+            # Parity5 registers only with its rule as well as its key.
+            if not any(
+                os.environ.get(var) and (var != "PARITY5_API_KEY" or os.environ.get("PARITY5_RULE"))
+                for var in provider_env_vars
+            ):
                 self.logger.error("No provider is configured - the MCP server will exit on startup.")
-                self.logger.error(f"Set one of: {', '.join(provider_env_vars)}")
+                self.logger.error(
+                    f"Set one of: {', '.join(provider_env_vars)} (PARITY5_API_KEY needs PARITY5_RULE too)"
+                )
                 self.logger.error(
                     "For free local runs: start Ollama and export CUSTOM_API_URL=http://localhost:11434/v1"
                 )
