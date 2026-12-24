@@ -298,3 +298,14 @@ async def test_listmodels_shows_the_catalog_with_only_parity5_configured(monkeyp
     for name in Parity5ModelRegistry().list_models():
         assert f"- `{name}`" in content
     assert "**Configured Providers**: 1" in content
+
+
+def test_flag_in_the_process_environment_counts_under_env_override(monkeypatch):
+    import utils.env
+
+    monkeypatch.setattr(utils.env, "_DOTENV_VALUES", {"PAL_MCP_FORCE_ENV_OVERRIDE": "true"})
+    monkeypatch.setattr(utils.env, "_FORCE_ENV_OVERRIDE", True)
+    monkeypatch.setenv("PARITY5_ONLY", "true")
+
+    assert utils.env.get_env("PARITY5_ONLY") is None
+    assert utils.env.parity5_only_enabled()

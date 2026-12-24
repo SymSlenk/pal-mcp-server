@@ -14,16 +14,29 @@ check_env_vars() {
     # At least one of these API keys must be set
     local required_vars=("GEMINI_API_KEY" "GOOGLE_API_KEY" "OPENAI_API_KEY" "OPENROUTER_API_KEY" "PARITY5_API_KEY")
     
+    # Parity5 registers only with its rule, so its key alone does not count.
     local has_api_key=false
-    for var in "${required_vars[@]}"; do
-        if [[ -n "${!var:-}" ]]; then
-            has_api_key=true
-            break
-        fi
-    done
+    if [[ -n "${PARITY5_API_KEY:-}" && -n "${PARITY5_RULE:-}" ]]; then
+        has_api_key=true
+    fi
+
+    # Same truthiness as utils.env.parity5_only_enabled; in only-mode the server ignores every other key.
+    case "$(printf '%s' "${PARITY5_ONLY:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')" in
+        ""|false|0|no|off)
+            for var in "${required_vars[@]}"; do
+                if [[ "$var" != "PARITY5_API_KEY" && -n "${!var:-}" ]]; then
+                    has_api_key=true
+                    break
+                fi
+            done
+            ;;
+        *)
+            required_vars=("PARITY5_API_KEY")
+            ;;
+    esac
 
     if [[ "$has_api_key" == false ]]; then
-        echo -e "${RED}Error: At least one API key must be set in your .env file${NC}"
+        echo -e "${RED}Error: At least one API key must be set in your .env file (PARITY5_API_KEY also needs PARITY5_RULE)${NC}"
         printf '  %s\n' "${required_vars[@]}"
         exit 1
     fi

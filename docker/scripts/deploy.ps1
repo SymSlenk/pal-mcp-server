@@ -37,17 +37,26 @@ function Test-EnvironmentVariables {
         "PARITY5_API_KEY"
     )
     
-    $hasApiKey = $false
-    foreach ($var in $requiredVars) {
-        $value = [Environment]::GetEnvironmentVariable($var)
-        if (![string]::IsNullOrWhiteSpace($value)) {
-            $hasApiKey = $true
-            break
+    # Parity5 registers only with its rule, so its key alone does not count.
+    $hasApiKey = ![string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("PARITY5_API_KEY")) -and
+        ![string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("PARITY5_RULE"))
+
+    # Same truthiness as utils.env.parity5_only_enabled; in only-mode the server ignores every other key.
+    $parity5Only = "$([Environment]::GetEnvironmentVariable("PARITY5_ONLY"))".Trim().ToLower()
+    if ($parity5Only -in @("", "false", "0", "no", "off")) {
+        foreach ($var in $requiredVars) {
+            $value = [Environment]::GetEnvironmentVariable($var)
+            if ($var -ne "PARITY5_API_KEY" -and ![string]::IsNullOrWhiteSpace($value)) {
+                $hasApiKey = $true
+                break
+            }
         }
+    } else {
+        $requiredVars = @("PARITY5_API_KEY")
     }
 
     if (!$hasApiKey) {
-        Write-ColorText "Error: At least one API key must be set in your .env file" -Color Red
+        Write-ColorText "Error: At least one API key must be set in your .env file (PARITY5_API_KEY also needs PARITY5_RULE)" -Color Red
         Write-ColorText "Required variables (at least one):" -Color Yellow
         $requiredVars | ForEach-Object { Write-Host "  $_" }
         exit 1

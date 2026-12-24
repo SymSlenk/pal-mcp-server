@@ -87,8 +87,12 @@ def parity5_only_enabled() -> bool:
     """Whether PARITY5_ONLY is on.
 
     It is a security gate, so any set value other than an explicit off turns it on.
+    The process environment counts too: with PAL_MCP_FORCE_ENV_OVERRIDE, get_env ignores a flag set only there.
     """
-    return (get_env("PARITY5_ONLY") or "").strip().lower() not in ("", "false", "0", "no", "off")
+    return any(
+        (value or "").strip().lower() not in ("", "false", "0", "no", "off")
+        for value in (get_env("PARITY5_ONLY"), os.getenv("PARITY5_ONLY"))
+    )
 
 
 def get_all_env() -> dict[str, str | None]:

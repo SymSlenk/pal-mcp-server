@@ -146,20 +146,42 @@ class TestDeploymentScripts:
         for var in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
             monkeypatch.delenv(var, raising=False)
         monkeypatch.setenv("PARITY5_API_KEY", "real-parity5-key")
+        monkeypatch.setenv("PARITY5_RULE", "rule-123")
+        monkeypatch.delenv("PARITY5_ONLY", raising=False)
 
         extract = 'eval "$(sed -n "/^check_env_vars()/,/^}/p" "$1")"; declare -F check_env_vars && check_env_vars'
-        result = subprocess.run(
-            ["bash", "-c", extract, "bash", str(self.scripts_dir / "deploy.sh")], capture_output=True, text=True
-        )
-        assert result.returncode == 0, result.stdout + result.stderr
-        assert '"PARITY5_API_KEY"' in (self.scripts_dir / "deploy.ps1").read_text()
 
-        # The key alone registers no provider, so the container must not report healthy.
+        def deploy_check():
+            return subprocess.run(
+                ["bash", "-c", extract, "bash", str(self.scripts_dir / "deploy.sh")], capture_output=True, text=True
+            ).returncode
+
+        def healthy():
+            return runpy.run_path(str(self.scripts_dir / "healthcheck.py"))["check_environment"]()
+
+        assert deploy_check() == 0
+        assert healthy()
+        assert "PARITY5_RULE" in (self.scripts_dir / "deploy.ps1").read_text()
+
+        # In only-mode a short direct key is ignored, and the sample key is not a provider.
+        monkeypatch.setenv("PARITY5_ONLY", "true")
+        monkeypatch.setenv("OPENAI_API_KEY", "short")
+        assert healthy()
+        monkeypatch.setenv("PARITY5_API_KEY", "your_parity5_api_key_here")
+        assert not healthy()
+        monkeypatch.setenv("PARITY5_API_KEY", "real-parity5-key")
+
+        # The key alone registers no provider; in only-mode a direct key does not stand in for it.
         monkeypatch.delenv("PARITY5_RULE", raising=False)
-        healthcheck = runpy.run_path(str(self.scripts_dir / "healthcheck.py"))
-        assert not healthcheck["check_environment"]()
+        monkeypatch.setenv("OPENAI_API_KEY", "real-openai-key")
+        assert deploy_check() == 1
+        assert not healthy()
+        monkeypatch.delenv("PARITY5_ONLY")
+        monkeypatch.delenv("OPENAI_API_KEY")
+        assert deploy_check() == 1
+        assert not healthy()
         monkeypatch.setenv("PARITY5_RULE", "proxy_rule")
-        assert healthcheck["check_environment"]()
+        assert healthy()
 
     def test_script_parameter_handling(self):
         """Test script parameter and option handling"""
