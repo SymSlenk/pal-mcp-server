@@ -149,7 +149,9 @@ class Parity5Provider(_Parity5Errors, RegistryBackedProviderMixin, OpenAICompati
         ``ModelProviderRegistry.get_provider`` builds providers from the key
         alone, so the rule cannot be a constructor argument.
         """
-        rule = get_env(self.RULE_ENV)
+        # Edge whitespace makes an illegal header, and the HTTP error then quotes the value into the log.
+        api_key = api_key.strip()
+        rule = (get_env(self.RULE_ENV) or "").strip()
         if not rule:
             raise ValueError(f"{self.RULE_ENV} must be set to use the Parity5 provider")
         kwargs["base_url"] = kwargs.get("base_url") or PARITY5_BASE_URL

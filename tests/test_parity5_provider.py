@@ -229,6 +229,18 @@ async def test_an_explicit_none_base_url_still_targets_parity5(parity5_env):
     assert seen[0].url.host == "api.parity5.ai"
 
 
+async def test_edge_whitespace_is_stripped_from_the_key_and_rule(parity5_env, monkeypatch):
+    """An unstripped value is an illegal header whose error text carries the secret."""
+    monkeypatch.setenv("PARITY5_RULE", f" {PARITY5_RULE}\n")
+    provider = Parity5Provider(f"{PARITY5_KEY} ")
+    seen = _recording_provider(provider)
+
+    await provider.generate_content("hi", "gpt-5.5")
+
+    assert seen[0].headers["PARITY5_API_KEY"] == PARITY5_KEY
+    assert seen[0].headers["PARITY5_RULE"] == PARITY5_RULE
+
+
 async def test_a_redirect_is_not_followed(parity5_env):
     provider = Parity5Provider(PARITY5_KEY)
     seen = _recording_provider(
