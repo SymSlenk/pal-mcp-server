@@ -80,6 +80,8 @@ PROVIDER_KEYS = (
     "OPENROUTER_API_KEY",
     "OPENCODE_API_KEY",
     "OPENCODE_GO_API_KEY",
+    "PARITY5_API_KEY",
+    "PARITY5_ONLY",
 )
 
 # Each fixture carries a sentinel line, so G0 can count the file's presence in a
@@ -148,7 +150,7 @@ def schr(texts: list[str]) -> float | None:
 def _prepare_environment(base_url: str, state_dir: Path, workspace: Path) -> None:
     """Point the server at the stub and nothing else; must run before importing it."""
     for key in PROVIDER_KEYS:
-        os.environ.pop(key, None)
+        os.environ[key] = ""  # not removed: utils.env would restore it from .env
     os.environ.update(
         {
             "CUSTOM_API_URL": base_url,

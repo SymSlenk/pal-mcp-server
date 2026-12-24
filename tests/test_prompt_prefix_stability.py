@@ -17,11 +17,14 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = REPO_ROOT / "scripts" / "cache_prefix.py"
@@ -53,6 +56,17 @@ def report() -> dict:
 
 
 # -- the harness itself ------------------------------------------------------------
+
+
+def test_provider_keys_are_not_restored_from_dotenv(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text("".join(f"{key}=from-dotenv\n" for key in cache_prefix.PROVIDER_KEYS))
+    monkeypatch.setattr(sys, "path", list(sys.path))
+
+    with patch.dict(os.environ):
+        cache_prefix._prepare_environment("http://127.0.0.1:1/v1", tmp_path, tmp_path)
+        load_dotenv(env_file)
+        assert [key for key in cache_prefix.PROVIDER_KEYS if os.environ[key]] == []
 
 
 def test_all_gates_are_reported(report):

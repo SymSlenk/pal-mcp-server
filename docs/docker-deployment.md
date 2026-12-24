@@ -6,8 +6,8 @@ This guide covers deploying PAL MCP Server using Docker and Docker Compose for p
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/BeehiveInnovations/pal-mcp-server.git
-   cd pal-mcp-server
+   git clone https://github.com/laurigates/palaver-mcp-server.git
+   cd palaver-mcp-server
    ```
 
 2. **Configure environment variables**:
@@ -41,6 +41,8 @@ OPENAI_API_KEY=your_openai_api_key_here
 # OpenRouter (unified access)
 OPENROUTER_API_KEY=your_openrouter_api_key_here
 ```
+
+Compose also passes `PARITY5_API_KEY`, `PARITY5_RULE`, `PARITY5_ONLY` and `PARITY5_ALLOWED_MODELS` to the container.
 
 ### Optional Configuration
 

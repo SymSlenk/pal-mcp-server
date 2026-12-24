@@ -30,10 +30,10 @@ jobs:
         python-version: ["3.10", "3.11", "3.12"]
 
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6.8.0
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           # Pinned: uv lock --check is load-bearing, and a uv that bumps
           # the lockfile revision would redden every open PR at once.
@@ -64,10 +64,10 @@ jobs:
   mcpb:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6.8.0
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           # Keep in step with [tool.uv] required-version in pyproject.toml and
           # the uv base image in Dockerfile — three places, not two.
@@ -81,10 +81,10 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6.8.0
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           # Pinned: uv lock --check is load-bearing, and a uv that bumps
           # the lockfile revision would redden every open PR at once.
@@ -100,11 +100,10 @@ jobs:
       # Dockerfile's `--frozen` means "don't update the lock" rather than
       # "assert it is current", so drift is invisible without this.
       #
-      # No release-please exception on purpose: release-lock.yml relocks that
-      # PR in place. This step can go red once on the release PR's first run,
-      # before the relock push lands. That red does not linger — checks are
-      # evaluated against the head SHA, so once the relock lands the PR shows
-      # only the new green run, and the failed one stays in the Actions tab.
+      # No release-please exception on purpose: release-please-config.json
+      # bumps the project's own version in uv.lock (a toml extra-file), so the
+      # release PR arrives with a current lock. If this goes red on a release
+      # PR, that updater's jsonpath has stopped matching.
       - name: Verify lockfile is current
         run: uv lock --check
 

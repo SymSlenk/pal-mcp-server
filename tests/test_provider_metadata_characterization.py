@@ -20,6 +20,7 @@ from providers.gemini import GeminiModelProvider
 from providers.openai import OpenAIModelProvider
 from providers.opencode_go import OpenCodeGoProvider
 from providers.openrouter import OpenRouterProvider
+from providers.parity5 import Parity5Provider
 from providers.registry import REGISTERED_PROVIDER_CLASSES, ModelProviderRegistry
 from providers.shared import ProviderType
 from tools.listmodels import ListModelsTool
@@ -30,6 +31,7 @@ pytestmark = pytest.mark.no_mock_provider
 EXPECTED_CLASS_ORDER = [
     GeminiModelProvider,
     OpenAIModelProvider,
+    Parity5Provider,
     CustomProvider,
     OpenCodeGoProvider,
     OpenRouterProvider,
@@ -38,6 +40,7 @@ EXPECTED_CLASS_ORDER = [
 EXPECTED_PRIORITY_ORDER = [
     ProviderType.GOOGLE,
     ProviderType.OPENAI,
+    ProviderType.PARITY5,
     ProviderType.CUSTOM,
     ProviderType.OPENCODE_GO,
     ProviderType.OPENROUTER,
@@ -51,6 +54,7 @@ EXPECTED_API_KEY_ENV = {
     ProviderType.OPENROUTER: "OPENROUTER_API_KEY",
     ProviderType.CUSTOM: "CUSTOM_API_KEY",
     ProviderType.OPENCODE_GO: "OPENCODE_API_KEY",
+    ProviderType.PARITY5: "PARITY5_API_KEY",
 }
 
 #: The literal each provider's ``from_env`` used to hardcode inline.
@@ -67,12 +71,14 @@ EXPECTED_PLACEHOLDERS = {
     ProviderType.OPENCODE_GO: "your_opencode_api_key_here",
     ProviderType.OPENROUTER: "your_openrouter_api_key_here",
     ProviderType.CUSTOM: "your_custom_api_key_here",  # was None
+    ProviderType.PARITY5: "your_parity5_api_key_here",
 }
 
 #: ``## `` headers emitted by listmodels, in order, including "Summary".
 EXPECTED_SECTION_ORDER = [
     "Google Gemini",
     "OpenAI",
+    "Parity5",
     "OpenCode Go",
     "OpenRouter",
     "Custom/Local API",
@@ -143,6 +149,7 @@ def test_friendly_names_snapshot():
     assert [cls.FRIENDLY_NAME for cls in REGISTERED_PROVIDER_CLASSES] == [
         "Gemini",
         "OpenAI",  # was the inherited "OpenAI Compatible"
+        "Parity5",
         "Custom API",
         "OpenCode Go",
         "OpenRouter",
@@ -196,6 +203,7 @@ async def test_listmodels_not_configured_lines_name_the_right_env_vars():
     assert re.findall(r"^\*\*Status\*\*: Not configured \(set (.+?)\)$", content, flags=re.MULTILINE) == [
         "GEMINI_API_KEY",
         "OPENAI_API_KEY",
+        "PARITY5_API_KEY, PARITY5_RULE",
         "OPENCODE_API_KEY",
         "OPENROUTER_API_KEY",
         "CUSTOM_API_URL",
@@ -252,16 +260,16 @@ def test_opencode_go_allowlist_is_honoured_at_listing_time(monkeypatch):
     import utils.model_restrictions as model_restrictions
 
     monkeypatch.setenv("OPENCODE_API_KEY", "test-key")
-    monkeypatch.setenv("OPENCODE_GO_ALLOWED_MODELS", "glm-5.2")
+    monkeypatch.setenv("OPENCODE_GO_ALLOWED_MODELS", "glm-5.3")
     model_restrictions._restriction_service = None
 
     service = model_restrictions.get_restriction_service()
     assert service.has_restrictions(ProviderType.OPENCODE_GO) is True
-    assert service.is_allowed(ProviderType.OPENCODE_GO, "glm-5.2") is True
+    assert service.is_allowed(ProviderType.OPENCODE_GO, "glm-5.3") is True
     assert service.is_allowed(ProviderType.OPENCODE_GO, "deepseek-v4-pro") is False
 
     ModelProviderRegistry.register_provider(ProviderType.OPENCODE_GO, OpenCodeGoProvider)
-    assert ModelProviderRegistry.get_available_model_names(ProviderType.OPENCODE_GO) == ["glm-5.2"]
+    assert ModelProviderRegistry.get_available_model_names(ProviderType.OPENCODE_GO) == ["glm-5.3"]
 
 
 # ---------------------------------------------------------------------------
@@ -269,12 +277,16 @@ def test_opencode_go_allowlist_is_honoured_at_listing_time(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_kimi_k2_7_code_declares_no_temperature_support():
-    """Issue #67: the model 400s when a temperature is sent at all."""
+def test_kimi_declares_no_temperature_support():
+    """Issue #67: Kimi 400s when a temperature is sent at all.
+
+    Found on kimi-k2.7-code, withdrawn from the gateway in 2026-12; kimi-k3
+    now carries the ``kimi`` alias and the same constraint.
+    """
     from providers.registries.opencode_go import OpenCodeGoModelRegistry
 
     registry = OpenCodeGoModelRegistry()
-    for name in ("kimi-k2.7-code", "kimi", "kimi-code"):
+    for name in ("kimi-k3", "kimi"):
         capabilities = registry.resolve(name)
         assert capabilities is not None, name
         assert capabilities.supports_temperature is False, name
@@ -287,7 +299,7 @@ def test_temperature_supporting_opencode_siblings_are_unaffected():
     from providers.registries.opencode_go import OpenCodeGoModelRegistry
 
     registry = OpenCodeGoModelRegistry()
-    for name in ("glm-5.2", "deepseek-v4-pro", "qwen3.8-max"):
+    for name in ("glm-5.3", "deepseek-v4-pro", "qwen3.8-max"):
         assert registry.resolve(name).supports_temperature is True, name
 
 
@@ -350,8 +362,8 @@ def test_is_configured_accepts_a_real_key():
 def test_is_configured_requires_every_gating_var():
     """A provider gated on a key and a second variable needs both.
 
-    No shipped provider has two gating variables since Azure was removed, so
-    the rule is exercised on a minimal subclass rather than the roster.
+    Parity5 has two (key and rule); a minimal subclass keeps this test
+    independent of any shipped provider.
     """
 
     class _TwoGateProvider(OpenAIModelProvider):

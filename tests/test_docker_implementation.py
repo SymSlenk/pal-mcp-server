@@ -44,6 +44,12 @@ class TestDockerConfiguration:
         assert "CMD" in content, "Dockerfile must have a default command"
         assert "server.py" in content, "Dockerfile must reference server.py"
 
+    def test_docker_compose_passes_parity5_variables(self):
+        """PARITY5_ONLY is a security gate, so it must reach the container"""
+        lines = [line.strip() for line in self.docker_compose_path.read_text().splitlines()]
+        for name in ("PARITY5_API_KEY", "PARITY5_RULE", "PARITY5_ONLY", "PARITY5_ALLOWED_MODELS"):
+            assert f"- {name}=${{{name}}}" in lines
+
     def test_docker_compose_configuration(self):
         """Test that docker-compose.yml is properly configured"""
         assert self.docker_compose_path.exists(), "docker-compose.yml must exist"

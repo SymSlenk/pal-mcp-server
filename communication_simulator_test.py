@@ -287,11 +287,29 @@ class CommunicationSimulator:
                 "OPENAI_API_KEY",
                 "CUSTOM_API_URL",
                 "OPENCODE_API_KEY",
+                "PARITY5_API_KEY",
                 "OPENROUTER_API_KEY",
             )
-            if not any(os.environ.get(var) for var in provider_env_vars):
+            # Parity5 registers only with its rule as well as its key, and not with the .env.example placeholder.
+            parity5_ready = bool(
+                os.environ.get("PARITY5_API_KEY") not in (None, "", "your_parity5_api_key_here")
+                and os.environ.get("PARITY5_RULE")
+            )
+            # Same truthiness as utils.env.parity5_only_enabled (not imported: it loads .env on import).
+            if os.environ.get("PARITY5_ONLY", "").strip().lower() not in ("", "false", "0", "no", "off"):
+                if not parity5_ready:
+                    self.logger.error(
+                        "PARITY5_ONLY is on but PARITY5_API_KEY and PARITY5_RULE are not both set - "
+                        "the MCP server will exit on startup (only-mode skips every other provider)."
+                    )
+                    return False
+            elif not any(
+                parity5_ready if var == "PARITY5_API_KEY" else os.environ.get(var) for var in provider_env_vars
+            ):
                 self.logger.error("No provider is configured - the MCP server will exit on startup.")
-                self.logger.error(f"Set one of: {', '.join(provider_env_vars)}")
+                self.logger.error(
+                    f"Set one of: {', '.join(provider_env_vars)} (PARITY5_API_KEY needs PARITY5_RULE too)"
+                )
                 self.logger.error(
                     "For free local runs: start Ollama and export CUSTOM_API_URL=http://localhost:11434/v1"
                 )

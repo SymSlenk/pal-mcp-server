@@ -34,6 +34,7 @@ readonly PLACEHOLDER_KEYS=(
     "GEMINI_API_KEY:your_gemini_api_key_here"
     "OPENAI_API_KEY:your_openai_api_key_here"
     "OPENROUTER_API_KEY:your_openrouter_api_key_here"
+    "PARITY5_API_KEY:your_parity5_api_key_here"
 )
 
 # ----------------------------------------------------------------------------
@@ -123,7 +124,7 @@ setup_env_file() {
 
 # Warn (do not fail) if all keys are still placeholders.
 check_api_keys() {
-    local has_real_key=0
+    local has_real_key=0 parity5_ready=0 parity5_only
     local key_name placeholder current
 
     if [[ -f .env ]]; then
@@ -139,6 +140,12 @@ check_api_keys() {
         placeholder="${pair##*:}"
         current="${!key_name:-}"
         if [[ -n "$current" && "$current" != "$placeholder" ]]; then
+            # Parity5 registers only when its rule is set as well.
+            if [[ "$key_name" == "PARITY5_API_KEY" && -z "${PARITY5_RULE:-}" ]]; then
+                print_warning "PARITY5_API_KEY is set but PARITY5_RULE is not; Parity5 will not register"
+                continue
+            fi
+            [[ "$key_name" == "PARITY5_API_KEY" ]] && parity5_ready=1
             print_success "$key_name configured"
             has_real_key=1
         fi
@@ -149,10 +156,21 @@ check_api_keys() {
         has_real_key=1
     fi
 
+    # Same truthiness as utils.env.parity5_only_enabled.
+    parity5_only=$(printf '%s' "${PARITY5_ONLY:-}" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | tr '[:upper:]' '[:lower:]')
+    case "$parity5_only" in
+        ""|false|0|no|off) ;;
+        *)
+            if [[ $parity5_ready -eq 0 ]]; then
+                print_warning "PARITY5_ONLY is on but PARITY5_API_KEY and PARITY5_RULE are not both set; the server will not start"
+            fi
+            ;;
+    esac
+
     if [[ $has_real_key -eq 0 ]]; then
         print_warning "No real API keys detected in .env (all values look like placeholders)"
         echo "  Edit .env and set at least one of: GEMINI_API_KEY, OPENAI_API_KEY," >&2
-        echo "  OPENROUTER_API_KEY, OPENCODE_API_KEY, or CUSTOM_API_URL." >&2
+        echo "  OPENROUTER_API_KEY, OPENCODE_API_KEY, PARITY5_API_KEY (with PARITY5_RULE), or CUSTOM_API_URL." >&2
         echo "  Setup will continue; the server won't talk to any model until keys are set." >&2
     fi
 }

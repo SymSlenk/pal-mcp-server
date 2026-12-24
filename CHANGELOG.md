@@ -2,6 +2,68 @@
 
 <!-- version list -->
 
+## [13.3.3](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.2...v13.3.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* **models:** replace the OpenAI models shut down on 2026-12-11 ([#307](https://github.com/laurigates/palaver-mcp-server/issues/307)) ([1b0c478](https://github.com/laurigates/palaver-mcp-server/commit/1b0c47889e9916e548408412896875b3fda433b0))
+
+## [13.3.2](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.1...v13.3.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **gemini:** count thinking tokens in output and total usage ([2ec789e](https://github.com/laurigates/palaver-mcp-server/commit/2ec789e00e52090e61b35a25c719b3a728b61866)), closes [#258](https://github.com/laurigates/palaver-mcp-server/issues/258)
+* **server:** keep other log handlers when server is imported ([26c0a23](https://github.com/laurigates/palaver-mcp-server/commit/26c0a23f26966113cf01bec7ca402b0eed3267d1)), closes [#270](https://github.com/laurigates/palaver-mcp-server/issues/270)
+
+## [13.3.1](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.0...v13.3.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **models:** remove withdrawn OpenRouter models ([#303](https://github.com/laurigates/palaver-mcp-server/issues/303)) ([c1778ad](https://github.com/laurigates/palaver-mcp-server/commit/c1778adbf9fb38fff32d52c9b92bc7364c4c6a03))
+
+## [13.3.0](https://github.com/laurigates/palaver-mcp-server/compare/v13.2.0...v13.3.0) (2026-12-19)
+
+
+### Features
+
+* **models:** add Gemini Helium and nine other untriaged catalog models ([#299](https://github.com/laurigates/palaver-mcp-server/issues/299)) ([e8fd668](https://github.com/laurigates/palaver-mcp-server/commit/e8fd668fa0725353fe2206d46c4e8612c57e3721))
+
+## [13.2.0](https://github.com/laurigates/palaver-mcp-server/compare/v13.1.0...v13.2.0) (2026-12-16)
+
+
+### Features
+
+* **cache:** compact the replayed message history ([#294](https://github.com/laurigates/palaver-mcp-server/issues/294)) ([355ac0e](https://github.com/laurigates/palaver-mcp-server/commit/355ac0ead4679a29fd1ff4e851e0340a6853ead3)), closes [#283](https://github.com/laurigates/palaver-mcp-server/issues/283)
+
+
+### Bug Fixes
+
+* **links:** point project links at this repository, not upstream ([c010f4a](https://github.com/laurigates/palaver-mcp-server/commit/c010f4a2d7df78e3dc35f74d8c80dd7a3f5e4638)), closes [#274](https://github.com/laurigates/palaver-mcp-server/issues/274)
+* **models:** drop OpenRouter and OpenCode Go models the gateways no longer serve ([e8a53c3](https://github.com/laurigates/palaver-mcp-server/commit/e8a53c3788001ea9eb9f82398da16d123bc81d0e))
+* **models:** match OpenRouter and OpenCode Go limits to the live catalogs ([87bf73e](https://github.com/laurigates/palaver-mcp-server/commit/87bf73e3d25363a0dfd093f7d238359f0fdb838d))
+* **packaging:** declare clink configs as package data per package ([7cc5714](https://github.com/laurigates/palaver-mcp-server/commit/7cc5714955c396eb88e4402f929d8f6b15ec975c)), closes [#275](https://github.com/laurigates/palaver-mcp-server/issues/275)
+* **version:** check PyPI for this project's latest release ([03ac393](https://github.com/laurigates/palaver-mcp-server/commit/03ac3930e805294d2ff68358671b9f0402e4c276)), closes [#273](https://github.com/laurigates/palaver-mcp-server/issues/273)
+* **version:** list every registered provider ([4656c1e](https://github.com/laurigates/palaver-mcp-server/commit/4656c1e558877dc60823fce60bf19037e10a4748)), closes [#268](https://github.com/laurigates/palaver-mcp-server/issues/268)
+
+## [13.1.0](https://github.com/laurigates/palaver-mcp-server/compare/v13.0.0...v13.1.0) (2026-12-01)
+
+
+### Features
+
+* **cache:** add the M3 live experiment harness (just cache-experiment) ([#280](https://github.com/laurigates/palaver-mcp-server/issues/280)) ([bbbd018](https://github.com/laurigates/palaver-mcp-server/commit/bbbd01894973c41527213aa0c028753ad09cc987))
+* **cache:** append-only files and history (stage B) ([#263](https://github.com/laurigates/palaver-mcp-server/issues/263)) ([0abe0a3](https://github.com/laurigates/palaver-mcp-server/commit/0abe0a3f31a1f1d1f787d69bdcee287fd8bf0b46))
+* **cache:** send continuations as role messages for GPT-5.6+ (stage D prototype) ([#282](https://github.com/laurigates/palaver-mcp-server/issues/282)) ([f039503](https://github.com/laurigates/palaver-mcp-server/commit/f039503e5c43898232e40313a48a7f13f0f5952b))
+* **cache:** stable continuation prefix (stage A) ([#261](https://github.com/laurigates/palaver-mcp-server/issues/261)) ([d8f060a](https://github.com/laurigates/palaver-mcp-server/commit/d8f060a3ce4db340895fdcbf6de3ba1e64c2756c))
+
+
+### Bug Fixes
+
+* **pre-commit:** stop excluding .git/ so commit-msg gets the message file ([#279](https://github.com/laurigates/palaver-mcp-server/issues/279)) ([b35d32d](https://github.com/laurigates/palaver-mcp-server/commit/b35d32d14fe8df1d4ddd9ad9cfa61f31267f52a2))
+* **providers:** send max_completion_tokens to OpenAI Chat Completions ([#278](https://github.com/laurigates/palaver-mcp-server/issues/278)) ([dd850fc](https://github.com/laurigates/palaver-mcp-server/commit/dd850fc49d0392ca1838974320dc48c4e21f061b)), closes [#277](https://github.com/laurigates/palaver-mcp-server/issues/277)
+
 ## [13.0.0](https://github.com/laurigates/palaver-mcp-server/compare/v12.1.0...v13.0.0) (2026-11-25)
 
 

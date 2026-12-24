@@ -85,7 +85,7 @@ from tools import (  # noqa: E402
 )
 from tools.models import ToolOutput  # noqa: E402
 from tools.shared.exceptions import ToolExecutionError  # noqa: E402
-from utils.env import env_override_enabled, get_env  # noqa: E402
+from utils.env import env_override_enabled, get_env, parity5_only_enabled  # noqa: E402
 from utils.log_dir import get_log_dir  # noqa: E402
 from utils.model_resolution import resolve_model_for_context  # noqa: E402
 from utils.progress import reporter_from_request_context, set_progress_reporter  # noqa: E402
@@ -113,9 +113,16 @@ class LocalTimeFormatter(logging.Formatter):
 # Configure both console and file logging
 log_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
-# Clear any existing handlers first
+# Remove plain console handlers a dependency may have installed, and the console and
+# file handlers of an earlier load of this module, so lines are not written twice.
+# Other handlers stay: clearing them all dropped pytest's caplog handler when a test
+# did its first `import server` in the test body (issue #270).
 root_logger = logging.getLogger()
-root_logger.handlers.clear()
+for handler in root_logger.handlers[:]:
+    if type(handler) in (logging.StreamHandler, RotatingFileHandler):
+        root_logger.removeHandler(handler)
+        if isinstance(handler, RotatingFileHandler):
+            handler.close()
 
 # Create and configure stderr handler explicitly
 stderr_handler = logging.StreamHandler(sys.stderr)
@@ -460,6 +467,7 @@ def configure_providers():
     global _provider_configuration_error
     from providers import ModelProviderRegistry
     from providers.registry import REGISTERED_PROVIDER_CLASSES, REMOVED_PROVIDER_ENV_VARS, ModelRegistryConfigError
+    from providers.shared import ProviderType
     from utils.model_restrictions import PREFERRED_MODELS_ENV, get_restriction_service
 
     for env_var, notice in REMOVED_PROVIDER_ENV_VARS.items():
@@ -475,8 +483,21 @@ def configure_providers():
 
     valid_providers: list[str] = []
     registered_providers: list[str] = []
+    parity5_only = parity5_only_enabled()
+    skipped_for_parity5: list[str] = []
+    parity5_failure: Exception | None = None
+
+    if parity5_only:
+        # An earlier call may have registered direct providers.
+        for provider_type in ModelProviderRegistry.get_available_providers():
+            if provider_type is not ProviderType.PARITY5:
+                ModelProviderRegistry.unregister_provider(provider_type)
 
     for provider_cls in REGISTERED_PROVIDER_CLASSES:
+        if parity5_only and provider_cls.provider_type() is not ProviderType.PARITY5:
+            if any(get_env(var) for var in provider_cls.gating_env_vars()):
+                skipped_for_parity5.append(provider_cls.display_label())
+            continue
         try:
             provider = provider_cls.from_env()
         except ModelRegistryConfigError as exc:
@@ -486,8 +507,14 @@ def configure_providers():
             raise
         except Exception as exc:
             logger.warning("Provider %s failed to initialize from environment: %s", provider_cls.__name__, exc)
+            if provider_cls.provider_type() is ProviderType.PARITY5:
+                parity5_failure = exc
             continue
         if provider is None:
+            continue
+        if parity5_only and not provider.get_all_model_capabilities():
+            catalog = get_env("PARITY5_MODELS_CONFIG_PATH") or "conf/parity5_models.json"
+            parity5_failure = ValueError(f"its model catalog {catalog} is missing or has no models")
             continue
         provider_type = provider.get_provider_type()
         ModelProviderRegistry.register_provider(provider_type, provider)
@@ -495,6 +522,21 @@ def configure_providers():
         valid_providers.append(friendly)
         registered_providers.append(provider_type.value)
         logger.info("Registered provider: %s", provider_type.value)
+
+    if parity5_only:
+        logger.info(
+            "PARITY5_ONLY=true: direct providers disabled; skipping %s", ", ".join(skipped_for_parity5) or "none"
+        )
+        if ProviderType.PARITY5.value not in registered_providers:
+            cause = (
+                str(parity5_failure)
+                if parity5_failure
+                else "set PARITY5_API_KEY (not the placeholder) and PARITY5_RULE"
+            )
+            raise RuntimeError(
+                f"PARITY5_ONLY=true but the Parity5 provider could not start: {cause}. "
+                "Direct providers are not used as a fallback."
+            ) from parity5_failure
 
     # Log all registered providers
     if registered_providers:
@@ -1232,17 +1274,21 @@ async def reconstruct_thread_context(arguments: dict[str, Any], tool_name: str |
         original_prompt = arguments.get("prompt", "")
         follow_up_instructions = get_follow_up_instructions(previous_turn_count)
         from utils.message_history import build_history_messages, message_history_enabled
+        from utils.token_utils import estimate_tokens
 
         history_messages = (
-            build_history_messages(context, tool_name=tool_name or context.tool_name)
+            build_history_messages(
+                context,
+                tool_name=tool_name or context.tool_name,
+                history_budget=model_context.calculate_token_allocation().history_tokens,
+                estimate_tokens=estimate_tokens,
+            )
             if message_history_enabled(model_context.provider)
             else None
         )
         if history_messages is not None:
             # Stage D prototype: earlier turns go to the provider as the messages
             # they were sent as, so this prompt carries only the new input.
-            from utils.token_utils import estimate_tokens
-
             enhanced_prompt = f"{original_prompt}\n\n{follow_up_instructions}"
             history_tokens = sum(estimate_tokens(m["content"]) for m in history_messages)
             remaining_tokens = max(0, model_context.calculate_token_allocation().content_tokens - history_tokens)
