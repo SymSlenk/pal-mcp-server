@@ -34,7 +34,8 @@ class LogUtils:
         Args:
             since_time: Local timestamp ("YYYY-MM-DD HH:MM:SS" or ISO "T" form,
                 with or without milliseconds); only entries at or after it are
-                returned, compared at the precision given. None returns
+                returned, compared at the precision given. It must be naive
+                local time, as the server logs are; an offset is not read. None returns
                 everything, including earlier runs.
 
         Returns:
@@ -53,7 +54,7 @@ class LogUtils:
     @classmethod
     def _read_since(cls, path: str, since_time: str | None) -> str:
         try:
-            with open(path) as f:
+            with open(path, encoding="utf-8") as f:  # the server writes these as UTF-8
                 text = f.read()
         except FileNotFoundError:
             return ""

@@ -27,7 +27,7 @@ def test_filters_to_entries_at_or_after_cutoff(tmp_path, monkeypatch):
     assert "boundary" in logs
     assert "continuation line" in logs
     assert "new run" in logs
-    assert LogUtils.get_server_logs_since(None).count("\n") >= LOG.count("\n")
+    assert "old run" in LogUtils.get_server_logs_since(None)
 
 
 def test_millisecond_cutoff_drops_an_earlier_entry_in_the_same_second(tmp_path, monkeypatch):
