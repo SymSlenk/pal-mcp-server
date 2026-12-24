@@ -152,7 +152,7 @@ class Parity5Provider(_Parity5Errors, RegistryBackedProviderMixin, OpenAICompati
         rule = get_env(self.RULE_ENV)
         if not rule:
             raise ValueError(f"{self.RULE_ENV} must be set to use the Parity5 provider")
-        kwargs.setdefault("base_url", PARITY5_BASE_URL)
+        kwargs["base_url"] = kwargs.get("base_url") or PARITY5_BASE_URL
         self._ensure_registry()
         super().__init__(api_key, **kwargs)
         self._parity5_headers = {
@@ -174,7 +174,8 @@ class Parity5Provider(_Parity5Errors, RegistryBackedProviderMixin, OpenAICompati
     def client(self):
         if self._client is None:
             proxy_env_vars = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]
-            with suppress_env_vars(*proxy_env_vars):
+            # The SDK would add OPENAI_CUSTOM_HEADERS to every request, over PARITY5_RULE.
+            with suppress_env_vars(*proxy_env_vars, "OPENAI_CUSTOM_HEADERS"):
                 self._client = AsyncOpenAI(
                     api_key="parity5-unused",  # stripped by the request hook; Parity5 holds the vendor key
                     base_url=self.base_url,

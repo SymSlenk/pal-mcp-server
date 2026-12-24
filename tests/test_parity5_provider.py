@@ -59,8 +59,9 @@ def _write_conf(tmp_path, entry: dict) -> str:
         {"proxy_provider": "mistral"},  # unknown
         {"proxy_provider": "google-gemini"},  # not yet supported (native engine)
         {"proxy_provider": "anthropic"},  # not yet supported (native engine)
+        {"proxy_provider": ["openai"]},  # not a string
     ],
-    ids=["missing", "unknown", "google-gemini", "anthropic"],
+    ids=["missing", "unknown", "google-gemini", "anthropic", "list"],
 )
 def test_catalog_rejects_bad_proxy_provider(tmp_path, entry):
     path = _write_conf(tmp_path, entry)
@@ -207,6 +208,25 @@ async def test_images_are_sent_for_models_that_declare_them(parity5_env, model):
 
     user_content = json.loads(seen[0].content)["messages"][-1]["content"]
     assert {"type": "image_url", "image_url": {"url": PNG_DATA_URL}} in user_content
+
+
+async def test_openai_custom_headers_do_not_reach_parity5(parity5_env, monkeypatch):
+    monkeypatch.setenv("OPENAI_CUSTOM_HEADERS", "X-Gateway-Token: secret\nPARITY5_RULE: other")
+    provider = Parity5Provider(PARITY5_KEY)
+    seen = _recording_provider(provider)
+
+    await provider.generate_content("hi", "gpt-5.5")
+
+    _assert_parity5_headers(seen[0], "openai")
+
+
+async def test_an_explicit_none_base_url_still_targets_parity5(parity5_env):
+    provider = Parity5Provider(PARITY5_KEY, base_url=None)
+    seen = _recording_provider(provider)
+
+    await provider.generate_content("hi", "gpt-5.5")
+
+    assert seen[0].url.host == "api.parity5.ai"
 
 
 async def test_a_redirect_is_not_followed(parity5_env):

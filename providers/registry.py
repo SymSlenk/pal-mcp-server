@@ -258,7 +258,10 @@ class ModelProviderRegistry:
         models: dict[str, ProviderType] = {}
         instance = cls()
 
-        for provider_type in instance._providers:
+        # Priority order, first owner wins: the same choice get_provider_for_model makes.
+        for provider_type in cls.PROVIDER_PRIORITY_ORDER:
+            if provider_type not in instance._providers:
+                continue
             provider = cls.get_provider(provider_type)
             if not provider:
                 continue
@@ -278,7 +281,7 @@ class ModelProviderRegistry:
                 )
                 if restricted_display:
                     for model_name in restricted_display:
-                        models[model_name] = provider_type
+                        models.setdefault(model_name, provider_type)
                     continue
 
             for model_name in available:
@@ -299,7 +302,7 @@ class ModelProviderRegistry:
                 ):
                     logging.debug("Model %s filtered by restrictions", model_name)
                     continue
-                models[model_name] = provider_type
+                models.setdefault(model_name, provider_type)
 
         return models
 
@@ -421,6 +424,7 @@ class ModelProviderRegistry:
     def resolve_preferred_model(cls, name: str) -> str | None:
         """Canonical name a ``PREFERRED_MODELS`` entry serves, or None if unavailable.
 
+        The entry itself is returned when its canonical name routes to another provider.
         Unavailable covers an unknown name, a provider that is not configured,
         and a model the allowlists or ``DISABLED_MODELS`` reject: the lookup
         goes through ``get_capabilities``, which applies restriction policy.
@@ -429,13 +433,14 @@ class ModelProviderRegistry:
         if provider is None:
             return None
         try:
-            return provider.get_capabilities(name).model_name
+            canonical = provider.get_capabilities(name).model_name
         except ValueError:
             return None
+        return canonical if cls.get_provider_for_model(canonical) is provider else name
 
     @classmethod
     def get_available_preferred_models(cls) -> list[str]:
-        """Available ``PREFERRED_MODELS`` entries as canonical names, in the user's order."""
+        """Available ``PREFERRED_MODELS`` entries as :meth:`resolve_preferred_model` names, in the user's order."""
         from utils.model_restrictions import get_restriction_service
 
         resolved: list[str] = []

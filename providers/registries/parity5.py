@@ -31,7 +31,7 @@ class Parity5ModelRegistry(CapabilityModelRegistry):
 
     def _finalise_entry(self, entry: dict) -> tuple[ModelCapabilities, dict]:
         proxy_provider = entry.get("proxy_provider")
-        if proxy_provider not in SUPPORTED_PROXY_PROVIDERS:
+        if not isinstance(proxy_provider, str) or proxy_provider not in SUPPORTED_PROXY_PROVIDERS:
             raise ValueError(
                 f"Parity5 model '{entry['model_name']}' has proxy_provider {proxy_provider!r}; "
                 f"expected one of {sorted(SUPPORTED_PROXY_PROVIDERS)}"

@@ -168,6 +168,18 @@ def test_schema_ignores_a_leftover_openai_allowlist(monkeypatch, empty_registry)
     assert "gpt-5.5 (score" in description
 
 
+def test_discovery_gives_a_shared_name_to_the_provider_that_serves_it(monkeypatch, empty_registry):
+    _set_env(monkeypatch, {"OPENAI_API_KEY": "real-openai", "OPENAI_ALLOWED_MODELS": "gpt-5.5"}, PARITY5_ENV)
+    server.configure_providers()
+
+    models = ModelProviderRegistry.get_available_models()
+
+    assert models["gpt-5.5"] is ProviderType.OPENAI
+    assert models["p5-gpt-5.5"] is ProviderType.PARITY5
+    for name in ("gpt-5.5", "p5-gpt-5.5"):
+        assert ModelProviderRegistry.get_provider_for_model(name).get_provider_type() is models[name]
+
+
 def test_only_mode_startup_error_names_the_real_cause(monkeypatch, empty_registry):
     _set_env(monkeypatch, PARITY5_ENV, {"PARITY5_ONLY": "true"})
 
