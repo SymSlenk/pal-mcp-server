@@ -47,3 +47,11 @@ def test_unset_variables_pass_no_http_options(no_timeout_vars):
     with patch("providers.gemini.genai.Client") as client:
         assert provider.client is client.return_value
     client.assert_called_once_with(api_key="test-key")
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "1e400", "1e306"])
+def test_non_finite_values_are_ignored_like_other_invalid_ones(no_timeout_vars, monkeypatch, caplog, value):
+    monkeypatch.setenv("CUSTOM_READ_TIMEOUT", value)
+
+    assert GeminiModelProvider(api_key="test-key")._timeout_override is None
+    assert f"Invalid CUSTOM_READ_TIMEOUT value '{value}'" in caplog.text

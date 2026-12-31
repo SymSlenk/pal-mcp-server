@@ -2,6 +2,7 @@
 
 import base64
 import logging
+import math
 import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -140,7 +141,10 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
             raw_value = get_env(env_var)
             if raw_value:
                 try:
-                    timeouts.append(float(raw_value))
+                    seconds = float(raw_value)
+                    if not math.isfinite(seconds * 1000):  # nan, inf, or too large to express in ms
+                        raise ValueError(raw_value)
+                    timeouts.append(seconds)
                 except (TypeError, ValueError):
                     logger.warning("Invalid %s value SQ%sSQ; ignoring.".replace("SQ", chr(39)), env_var, raw_value)
         if timeouts:
