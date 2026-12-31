@@ -242,6 +242,20 @@ class TestImageValidation:
         finally:
             os.unlink(tmp_file_path)
 
+    def test_file_that_grows_after_the_size_check_is_refused(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"xx")
+            tmp_file_path = tmp_file.name
+        try:
+            # The stat saw the small file; what gets read is bigger.
+            with patch("os.path.getsize", return_value=2):
+                with open(tmp_file_path, "wb") as handle:
+                    handle.write(b"x" * 4096)
+                with pytest.raises(ValueError, match="Image too large"):
+                    validate_image(tmp_file_path, max_size_mb=1 / 1024)
+        finally:
+            os.unlink(tmp_file_path)
+
     def test_size_loop_treats_a_directory_as_a_missing_image(self, caplog) -> None:
         """BaseTool's per-image sizing must not stat a path that is not a regular file."""
         from tools.chat import ChatTool
