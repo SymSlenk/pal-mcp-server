@@ -74,7 +74,8 @@ flowchart TD
      present, hydrating prior conversation state from
      `utils/conversation_memory.py`.
   2. Resolves the model name (auto → category-preferred fallback, parses
-     `model:option` like `o3:high` or `llama3.2:latest`).
+     `model:option` like `o3:high`; a tag the custom provider recognizes, like
+     `llama3.2:1b`, stays part of the name).
   3. Looks up the provider via `ModelProviderRegistry.get_provider_for_model()`.
   4. Validates file sizes against the model's context window using
      `utils/file_utils.check_total_file_size()`.

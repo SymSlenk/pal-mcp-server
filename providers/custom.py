@@ -11,6 +11,9 @@ from .registries.custom import CustomEndpointModelRegistry
 from .registries.openrouter import OpenRouterModelRegistry
 from .shared import ModelCapabilities, ProviderType
 
+#: ``model:option`` suffixes that are a consensus stance, never an Ollama tag.
+STANCE_OPTIONS = frozenset({"for", "against", "neutral"})
+
 
 class CustomProvider(OpenAICompatibleProvider):
     """Adapter for self-hosted or local OpenAI-compatible endpoints.
@@ -232,10 +235,13 @@ class CustomProvider(OpenAICompatibleProvider):
             return resolved
 
         if ":" in model_name:
-            base_model = model_name.split(":", 1)[0]
+            base_model, tag = model_name.split(":", 1)
             base_config = registry.resolve(base_model)
-            if base_config and base_config.model_name.lower() != base_model.lower():
+            if base_config and (
+                base_config.model_name.lower() != base_model.lower() or tag.strip().lower() in STANCE_OPTIONS
+            ):
                 # A tag on an alias (local-llama:latest) picks nothing; the alias already names the model.
+                # Nor does a stance (llama3.2:for), which chat passes on as part of the name.
                 resolved = base_config.model_name
                 self._alias_cache[cache_key] = resolved
                 return resolved

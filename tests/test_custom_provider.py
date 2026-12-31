@@ -11,7 +11,7 @@ import utils.model_restrictions as model_restrictions
 from providers import ModelProviderRegistry
 from providers.custom import CustomProvider
 from providers.shared import ModelCapabilities, ProviderType
-from tests.mcp_call_helpers import call_tool_text
+from tests.mcp_call_helpers import call_tool, call_tool_text
 
 
 class TestCustomProvider:
@@ -491,3 +491,45 @@ class TestTaggedModelNames:
         )
         assert sent == ["llama3.2:1b"]
         assert not provider.validate_model_name("llama3.2")
+
+    @pytest.mark.parametrize("env", [{}, {"CUSTOM_ALLOWED_MODELS": "llama3.2:1b"}])
+    @pytest.mark.parametrize("tool", ["chat", "thinkdeep"])
+    async def test_tagged_name_reaches_the_api_through_the_dispatcher(self, start, tmp_path, tool, env):
+        _, sent = start({"llama3.2": {}}, **env)
+
+        await call_tool_text(tool, self._arguments(tool, "llama3.2:1b", tmp_path))
+
+        assert sent == ["llama3.2:1b"]
+
+    @pytest.mark.parametrize("tool", ["chat", "thinkdeep"])
+    async def test_blocked_tag_is_refused_rather_than_swapped_for_the_base_model(self, start, tmp_path, tool):
+        _, sent = start({"llama3.2": {}}, DISABLED_MODELS="custom:llama3.2:1b")
+
+        result = await call_tool(tool, self._arguments(tool, "llama3.2:1b", tmp_path))
+
+        assert result.is_error
+        assert "Model 'llama3.2:1b' is not available" in result.content[0].text
+        assert sent == []
+
+    @pytest.mark.parametrize("stance", ["for", "Against", "neutral"])
+    @pytest.mark.parametrize("tool", ["chat", "thinkdeep"])
+    async def test_stance_suffix_is_an_option_not_a_tag(self, start, tmp_path, tool, stance):
+        _, sent = start({"llama3.2": {}})
+
+        await call_tool_text(tool, self._arguments(tool, f"llama3.2:{stance}", tmp_path))
+
+        assert sent == ["llama3.2"]
+
+    @staticmethod
+    def _arguments(tool: str, model: str, tmp_path) -> dict:
+        if tool == "chat":
+            return {"prompt": "hi", "model": model, "working_directory_absolute_path": str(tmp_path)}
+        return {
+            "step": "s",
+            "step_number": 1,
+            "total_steps": 1,
+            "next_step_required": False,
+            "findings": "f",
+            "confidence": "low",
+            "model": model,
+        }
