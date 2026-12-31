@@ -151,6 +151,8 @@ class ModelRestrictionService:
     def __init__(self):
         """Initialize the restriction service by loading from environment."""
         self.restrictions: dict[ProviderType, set[str]] = {}
+        #: Allowlist entries as the user spelled them, keyed by the lowercase form.
+        self._allowlist_spelling: dict[ProviderType, dict[str, str]] = {}
         self._env_var_used: dict[ProviderType, str] = {}
         self._alias_resolution_cache: dict[ProviderType, dict[str, str]] = defaultdict(dict)
         self.disabled_models: tuple[tuple[ProviderType | None, str], ...] = ()
@@ -171,6 +173,9 @@ class ModelRestrictionService:
                 models = parse_allowed_models(env_value)
                 if models:
                     self.restrictions[provider_type] = models
+                    self._allowlist_spelling[provider_type] = {
+                        token.strip().lower(): token.strip() for token in env_value.split(",")
+                    }
                     self._env_var_used[provider_type] = env_var
                     self._alias_resolution_cache[provider_type] = {}
                     logger.info(f"{provider_type.value} allowed models: {sorted(models)}")
@@ -184,9 +189,12 @@ class ModelRestrictionService:
             logger.info(f"Disabled models: {self._format_disabled_models()}")
 
         raw_preferred = get_env(PREFERRED_MODELS_ENV) or ""
-        self.preferred_models = tuple(
-            dict.fromkeys(name.strip().lower() for name in raw_preferred.split(",") if name.strip())
-        )
+        # In the user's spelling: a tagged custom name goes to the API as written here.
+        preferred: dict[str, str] = {}
+        for name in raw_preferred.split(","):
+            if name.strip():
+                preferred.setdefault(name.strip().lower(), name.strip())
+        self.preferred_models = tuple(preferred.values())
         if self.preferred_models:
             logger.info(f"Preferred models: {', '.join(self.preferred_models)}")
 
@@ -418,7 +426,9 @@ class ModelRestrictionService:
         if getattr(capabilities, "enabled_by_default", True):
             return True
         canonical = capabilities.model_name.lower()
-        return canonical in self.restrictions.get(provider_type, set()) or canonical in self.preferred_models
+        return canonical in self.restrictions.get(provider_type, set()) or canonical in {
+            name.lower() for name in self.preferred_models
+        }
 
     def get_allowed_models(self, provider_type: ProviderType) -> set[str] | None:
         """
@@ -431,6 +441,10 @@ class ModelRestrictionService:
             Set of allowed model names, or None if no restrictions
         """
         return self.restrictions.get(provider_type)
+
+    def allowlist_spelling(self, provider_type: ProviderType, entry: str) -> str:
+        """The allowlist entry as the user wrote it, for use as a model name."""
+        return self._allowlist_spelling.get(provider_type, {}).get(entry, entry)
 
     def has_restrictions(self, provider_type: ProviderType) -> bool:
         """

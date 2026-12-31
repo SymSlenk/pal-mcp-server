@@ -585,6 +585,14 @@ class TestTaggedModelNames:
 
         assert sent == ["llama3.2:1b"]
 
+    @pytest.mark.parametrize("variable", ["CUSTOM_ALLOWED_MODELS", "PREFERRED_MODELS"])
+    async def test_auto_mode_sends_a_tag_as_the_user_spelled_it(self, start, tmp_path, variable):
+        _, sent = start({"Acme": {}}, **{variable: "Acme:Q4_K_M"})
+
+        await call_tool_text("chat", self._arguments("chat", "auto", tmp_path))
+
+        assert sent == ["Acme:Q4_K_M"]
+
     @staticmethod
     def _arguments(tool: str, model: str, tmp_path) -> dict:
         if tool == "chat":

@@ -420,7 +420,7 @@ class ModelProviderRegistry:
             known = {name.lower() for name in supported_models}
             for entry in sorted(restriction_service.get_allowed_models(provider_type) or ()):
                 if entry not in known and provider.validate_model_name(entry):
-                    allowed_models.append(entry)
+                    allowed_models.append(restriction_service.allowlist_spelling(provider_type, entry))
 
         return allowed_models
 
