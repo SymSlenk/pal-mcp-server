@@ -142,3 +142,14 @@ def test_openai_429_with_a_plain_text_body_is_retried_as_a_rate_limit():
     error = openai.RateLimitError("Too Many Requests", response=response, body="Too Many Requests")
 
     assert _classifiers()["openai_compatible"](error) is True
+
+
+@pytest.mark.parametrize("body", ["context_length_exceeded", "invalid_request_error: prompt too long"])
+def test_openai_429_with_a_plain_text_permanent_failure_is_not_retried(body):
+    import httpx
+    import openai
+
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    error = openai.RateLimitError(body, response=response, body=body)
+
+    assert _classifiers()["openai_compatible"](error) is False

@@ -570,6 +570,7 @@ class OpenAICompatibleProvider(ModelProvider):
             return status == 408 or status >= 500
         error_str = str(error).lower()
         if status == 429 or "429" in error_str:
+            permanent_codes = ["invalid_request_error", "context_length_exceeded"]
             error_type = None
             error_code = None
             try:
@@ -604,7 +605,10 @@ class OpenAICompatibleProvider(ModelProvider):
             if error_type == "tokens":
                 logging.debug(f"Non-retryable 429: token-related error (type={error_type}, code={error_code})")
                 return False
-            elif error_code in ["invalid_request_error", "context_length_exceeded"]:
+            elif error_code in permanent_codes or (
+                # A plain-text body has no structured code; the same codes are then looked for in the text.
+                error_type is None and error_code is None and any(code in error_str for code in permanent_codes)
+            ):
                 logging.debug(f"Non-retryable 429: permanent failure (type={error_type}, code={error_code})")
                 return False
             else:
