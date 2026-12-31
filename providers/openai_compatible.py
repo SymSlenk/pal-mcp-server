@@ -609,7 +609,15 @@ class OpenAICompatibleProvider(ModelProvider):
                 # A plain-text body has no structured code; the same codes are then looked for in the text.
                 error_type is None
                 and error_code is None
-                and any(code in error_str for code in [*permanent_codes, "insufficient_quota"])
+                and any(
+                    text in error_str
+                    for text in [
+                        *permanent_codes,
+                        "insufficient_quota",
+                        "context length",
+                        "exceeded your current quota",
+                    ]
+                )
             ):
                 logging.debug(f"Non-retryable 429: permanent failure (type={error_type}, code={error_code})")
                 return False

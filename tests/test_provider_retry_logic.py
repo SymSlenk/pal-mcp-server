@@ -173,3 +173,21 @@ def test_openai_429_insufficient_quota(body, retried):
     error = openai.RateLimitError(message, response=response, body=body)
 
     assert _classifiers()["openai_compatible"](error) is retried
+
+
+@pytest.mark.parametrize(
+    ("body", "retried"),
+    [
+        ("Context length exceeded", False),
+        ("You exceeded your current quota, please check your plan and billing details.", False),
+        ("Rate limit reached, try again in 20s", True),
+    ],
+)
+def test_openai_429_plain_text_prose(body, retried):
+    import httpx
+    import openai
+
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    error = openai.RateLimitError(body, response=response, body=body)
+
+    assert _classifiers()["openai_compatible"](error) is retried
