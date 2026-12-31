@@ -378,6 +378,7 @@ class DocgenTool(WorkflowTool):
             # Override to continuation mode
             response_data["status"] = "documentation_analysis_required"
             response_data[f"pause_for_{self.get_name()}"] = True
+            response_data["next_step_required"] = True
             response_data["next_steps"] = (
                 f"CRITICAL ERROR: You attempted to finish documentation with only {num_files_documented} "
                 f"out of {total_files_to_document} files documented! You MUST continue documenting "

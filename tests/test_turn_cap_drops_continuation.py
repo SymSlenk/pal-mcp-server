@@ -202,3 +202,26 @@ class TestSimpleToolTurnCap:
         assert payload["status"] == "continuation_available"
         assert payload["continuation_offer"]["continuation_id"] == thread_id
         assert thread_full_note() not in payload["content"]
+
+
+@pytest.mark.asyncio
+async def test_unsaved_docgen_step_with_files_left_does_not_ask_for_the_next_one():
+    """Docgen forces continuation itself while files remain, whatever next_step_required said."""
+    arguments = {
+        "step": "document",
+        "step_number": 1,
+        "total_steps": 2,
+        "next_step_required": False,
+        "findings": "f",
+        "num_files_documented": 1,
+        "total_files_to_document": 2,
+        "model": "flash",
+    }
+
+    with patch.object(cm, "MAX_CONVERSATION_TURNS", 1):
+        result = await server._dispatch_tool_call("docgen", arguments)
+    payload = json.loads(result[0].text)
+
+    assert payload["next_steps"] == payload["thread_full"]
+    assert "Run the workflow again in a new conversation" in payload["thread_full"]
+    assert payload["next_step_required"] is False
