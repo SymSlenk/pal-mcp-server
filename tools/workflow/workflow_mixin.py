@@ -39,6 +39,14 @@ from ..shared.exceptions import ToolExecutionError
 
 logger = logging.getLogger(__name__)
 
+# The closing sentences of planner's and tracer's final next_steps, dropped when the reply carries no id.
+_CONTINUATION_ADVICE = (
+    " After presenting the plan, offer to either help implement specific parts or use the continuation_id to start "
+    "related planning sessions.",
+    " After presenting the analysis, offer to help with related tracing tasks or use the continuation_id for "
+    "follow-up analysis.",
+)
+
 
 def unique_in_order(items: list[str]) -> list[str]:
     """Drop repeats and keep first-seen order, so rendered prompts do not depend on PYTHONHASHSEED (#194)."""
@@ -1379,11 +1387,10 @@ class BaseWorkflowMixin(ABC):
                 response_data["next_steps"] = response_data["thread_full"]
             else:
                 # A finished plan or trace also suggests reusing the id, which is gone from this reply.
-                # An expert's paused status may put a list here; only the tools' own text carries the advice.
+                # An expert's paused status may put a list or its own text here; remove only the tools' sentences.
                 if isinstance(response_data.get("next_steps"), str):
-                    response_data["next_steps"] = re.sub(
-                        r"[^.]*\bcontinuation_id\b[^.]*\.", "", response_data["next_steps"]
-                    ).rstrip()
+                    for sentence in _CONTINUATION_ADVICE:
+                        response_data["next_steps"] = response_data["next_steps"].replace(sentence, "")
                 response_data.get("output", {}).get("presentation_guidelines", {}).pop("continuation", None)
 
     def _add_workflow_metadata(self, response_data: dict, arguments: dict[str, Any]) -> None:

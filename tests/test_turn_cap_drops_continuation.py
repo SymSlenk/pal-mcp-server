@@ -257,3 +257,18 @@ async def test_unsaved_step_keeps_an_expert_next_steps_list():
 
     assert payload["thread_full"]
     assert payload["next_steps"] == ["Collect logs"]
+
+
+@pytest.mark.parametrize("advice", ["Compare the continuation_id across both logs.", "continuation_id " * 4])
+def test_unsaved_final_step_leaves_an_expert_next_steps_string_alone(advice):
+    tool = ThinkDeepTool()
+    request = tool.get_workflow_request_model()(
+        step="look", step_number=1, total_steps=1, next_step_required=False, findings="f"
+    )
+    response_data = {"status": "investigation_paused", "next_steps": advice}
+
+    with patch.object(cm, "MAX_CONVERSATION_TURNS", 2):
+        tool.store_conversation_turn(_full_thread("thinkdeep", 2), response_data, request)
+
+    assert response_data["thread_full"]
+    assert response_data["next_steps"] == advice
