@@ -30,7 +30,7 @@ from typing import Any
 from mcp.types import TextContent
 
 from config import MCP_PROMPT_SIZE_LIMIT
-from utils.conversation_memory import ConversationMemoryStorageError, add_turn, create_thread
+from utils.conversation_memory import ConversationMemoryStorageError, add_turn, create_thread, thread_full_note
 from utils.progress import get_progress_reporter, summarize_usage
 from utils.session_context import set_session_id
 
@@ -1342,8 +1342,9 @@ class BaseWorkflowMixin(ABC):
         # None when no model ran, so the turn says which model answered (issue #174).
         response_metadata = response_data.get("metadata") or {}
 
+        recorded = True
         try:
-            add_turn(
+            recorded = add_turn(
                 thread_id=continuation_id,
                 role="assistant",
                 content=clean_content,  # Use cleaned content instead of full response_data
@@ -1365,6 +1366,24 @@ class BaseWorkflowMixin(ABC):
                 f"Failed to persist workflow turn for thread {continuation_id} after response was generated: {exc}",
                 exc_info=True,
             )
+        if not recorded:
+            # The reply was not saved: a continuation_id would promise state the next step cannot restore.
+            response_data.pop("continuation_id", None)
+            steps_remaining = bool(response_data.get("next_step_required"))
+            response_data["thread_full"] = thread_full_note(steps_remaining)
+            if steps_remaining:
+                # Nothing in the reply may still ask for the next step.
+                for key in [key for key in response_data if key.endswith("_required") or key == "required_actions"]:
+                    del response_data[key]
+                response_data["next_step_required"] = False
+                response_data["next_steps"] = response_data["thread_full"]
+            else:
+                # A finished plan or trace also suggests reusing the id, which is gone from this reply.
+                if "next_steps" in response_data:
+                    response_data["next_steps"] = re.sub(
+                        r"[^.]*\bcontinuation_id\b[^.]*\.", "", response_data["next_steps"]
+                    ).rstrip()
+                response_data.get("output", {}).get("presentation_guidelines", {}).pop("continuation", None)
 
     def _add_workflow_metadata(self, response_data: dict, arguments: dict[str, Any]) -> None:
         """

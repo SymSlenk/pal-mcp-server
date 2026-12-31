@@ -384,6 +384,11 @@ class ListModelsTool(BaseTool):
                         continue
                     custom_models.append((alias, config))
 
+                custom_provider = ModelProviderRegistry.get_provider(ProviderType.CUSTOM)
+                if has_restrictions and custom_provider:
+                    for tag in ModelProviderRegistry.allowlisted_custom_tags(custom_provider, registry.list_aliases()):
+                        custom_models.append((tag, custom_provider.get_capabilities(tag)))
+
                 if custom_models:
                     output_lines.append(
                         "\n**Custom Models (policy restricted)**:" if has_restrictions else "\n**Custom Models**:"

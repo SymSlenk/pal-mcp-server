@@ -598,6 +598,7 @@ of the evidence, even when it strongly points in one direction.""",
 
                 if continuation_id:
                     self.store_conversation_turn(continuation_id, response_data, request, call_usage=call_usage)
+                if "thread_full" not in response_data:  # set by store_conversation_turn when the reply was not saved
                     continuation_offer = self._build_continuation_offer(continuation_id)
                     if continuation_offer:
                         response_data["continuation_offer"] = continuation_offer

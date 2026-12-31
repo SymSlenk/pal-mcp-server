@@ -59,9 +59,9 @@ class OpenAICompatibleProvider(ModelProvider):
         """Respect provider-specific allowlists before default restriction checks."""
         super()._ensure_model_allowed(capabilities, canonical_name, requested_name)
         if self.allowed_models is not None:
-            requested = requested_name.lower()
+            names = self._allowlist_names(canonical_name, requested_name)
             canonical = canonical_name.lower()
-            if requested not in self.allowed_models and canonical not in self.allowed_models:
+            if not names & self.allowed_models:
                 allowed = False
                 for allowed_entry in list(self.allowed_models):
                     normalized_resolved = self._allowed_alias_cache.get(allowed_entry)
@@ -74,7 +74,7 @@ class OpenAICompatibleProvider(ModelProvider):
                             continue
                         normalized_resolved = resolved_name.lower()
                         self._allowed_alias_cache[allowed_entry] = normalized_resolved
-                    if normalized_resolved == canonical:
+                    if normalized_resolved in names:
                         allowed = True
                         self._allowed_alias_cache[canonical] = canonical
                         self.allowed_models.add(canonical)
@@ -85,6 +85,10 @@ class OpenAICompatibleProvider(ModelProvider):
                             "SQ", chr(39)
                         )
                     )
+
+    def _allowlist_names(self, canonical_name: str, requested_name: str) -> set[str]:
+        """Lower-cased names an allowlist entry may match for this request."""
+        return {canonical_name.lower(), requested_name.lower()}
 
     def _parse_allowed_models(self) -> set[str] | None:
         """Parse allowed models from the env vars this provider declares."""
@@ -565,8 +569,11 @@ class OpenAICompatibleProvider(ModelProvider):
 
     def _is_error_retryable(self, error: Exception) -> bool:
         """Determine if an error should be retried based on structured error codes."""
+        status = self._http_status_code(error)
+        if status is not None and status != 429:
+            return status == 408 or status >= 500
         error_str = str(error).lower()
-        if "429" in error_str:
+        if status == 429 or "429" in error_str:
             error_type = None
             error_code = None
             try:

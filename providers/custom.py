@@ -1,5 +1,6 @@
 """Custom API provider implementation."""
 
+import dataclasses
 import logging
 from typing import ClassVar
 
@@ -9,6 +10,9 @@ from .openai_compatible import OpenAICompatibleProvider
 from .registries.custom import CustomEndpointModelRegistry
 from .registries.openrouter import OpenRouterModelRegistry
 from .shared import ModelCapabilities, ProviderType
+
+#: ``model:option`` suffixes that are a consensus stance, never an Ollama tag.
+STANCE_OPTIONS = frozenset({"for", "against", "neutral"})
 
 
 class CustomProvider(OpenAICompatibleProvider):
@@ -169,6 +173,12 @@ class CustomProvider(OpenAICompatibleProvider):
     # ------------------------------------------------------------------
     # Capability surface
     # ------------------------------------------------------------------
+    def _allowlist_names(self, canonical_name: str, requested_name: str) -> set[str]:
+        """An allowlist entry naming the base model covers every tag of it (llama3.2 covers llama3.2:1b)."""
+        from utils.model_restrictions import custom_covering_names
+
+        return super()._allowlist_names(canonical_name, requested_name) | custom_covering_names(canonical_name.lower())
+
     def _lookup_capabilities(
         self,
         canonical_name: str,
@@ -180,7 +190,20 @@ class CustomProvider(OpenAICompatibleProvider):
         if builtin is not None:
             return builtin
 
-        registry_entry = self._get_registry().resolve(canonical_name)
+        registry = self._get_registry()
+        registry_entry = registry.resolve(canonical_name)
+        if registry_entry is None and ":" in canonical_name:
+            base_entry = registry.resolve(canonical_name.split(":", 1)[0])
+            if base_entry:
+                from utils.model_restrictions import get_restriction_service
+
+                # A copy under the tagged name: callers read model_name as the canonical id.
+                # Opting in a disabled base entry covers its tags, so settle that under the base name.
+                registry_entry = dataclasses.replace(
+                    base_entry,
+                    model_name=canonical_name,
+                    enabled_by_default=get_restriction_service().is_enabled(ProviderType.CUSTOM, base_entry),
+                )
         if registry_entry:
             registry_entry.provider = ProviderType.CUSTOM
             return registry_entry
@@ -213,18 +236,21 @@ class CustomProvider(OpenAICompatibleProvider):
             return resolved
 
         if ":" in model_name:
-            base_model = model_name.split(":")[0]
-            logging.debug(f"Stripped version tag from '{model_name}' -> '{base_model}'")
-
+            base_model, tag = model_name.split(":", 1)
             base_config = registry.resolve(base_model)
-            if base_config:
-                logging.debug("Resolved base model '%s' to '%s'", base_model, base_config.model_name)
+            if base_config and (
+                base_config.model_name.lower() != base_model.lower() or tag.strip().lower() in STANCE_OPTIONS
+            ):
+                # A tag on an alias (local-llama:latest) picks nothing; the alias already names the model.
+                # Nor does a stance (llama3.2:for), which chat passes on as part of the name.
                 resolved = base_config.model_name
                 self._alias_cache[cache_key] = resolved
-                self._alias_cache.setdefault(resolved.lower(), resolved)
                 return resolved
-            self._alias_cache[cache_key] = base_model
-            return base_model
+            # The tag picks the weights (llama3.2:1b is not llama3.2:latest), so the
+            # name goes to the API unchanged; _lookup_capabilities borrows the base entry.
+            # Not cached: the cache key is lower-cased and would replay the first spelling.
+            logging.debug("Tagged model '%s' is not in the registry; sending the name through unchanged", model_name)
+            return model_name
 
         logging.debug(f"Model '{model_name}' not found in registry, using as-is")
         # Attempt to resolve via OpenRouter registry so aliases still map cleanly
