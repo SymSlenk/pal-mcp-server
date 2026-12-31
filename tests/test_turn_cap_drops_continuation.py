@@ -58,7 +58,7 @@ class TestWorkflowTurnCap:
 class TestConsensusTurnCap:
     """Consensus builds its own offer after storing the turn; it must follow the same rule."""
 
-    async def _step_one(self):
+    async def _step_one(self, total_steps: int = 1):
         from tools.consensus import ConsensusTool
 
         tool = ConsensusTool()
@@ -66,10 +66,10 @@ class TestConsensusTurnCap:
         arguments = {
             "step": "Should we do it?",
             "step_number": 1,
-            "total_steps": 1,
-            "next_step_required": False,
+            "total_steps": total_steps,
+            "next_step_required": total_steps > 1,
             "findings": "none yet",
-            "models": [{"model": "flash", "stance": "neutral"}],
+            "models": [{"model": "flash", "stance": stance} for stance in ("neutral", "against")[:total_steps]],
         }
         with patch.object(tool, "_consult_model", return_value=dict(consulted)):
             result = await tool.execute_workflow(arguments)
@@ -84,6 +84,16 @@ class TestConsensusTurnCap:
         assert payload["thread_full"] == note
         assert "continuation_offer" not in payload
         assert "continuation_id" not in payload
+
+    @pytest.mark.asyncio
+    async def test_full_thread_mid_workflow_says_to_finish_the_remaining_steps(self):
+        with patch.object(cm, "MAX_CONVERSATION_TURNS", 1):
+            payload = await self._step_one(total_steps=2)
+
+        assert payload["next_step_required"] is True
+        assert "Finish the remaining steps of this workflow without a continuation_id" in payload["thread_full"]
+        assert "cannot be continued afterwards" in payload["thread_full"]
+        assert "Start a new conversation" not in payload["thread_full"]
 
     @pytest.mark.asyncio
     async def test_thread_below_the_cap_keeps_its_offer(self):

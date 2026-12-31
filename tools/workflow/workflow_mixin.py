@@ -1369,7 +1369,7 @@ class BaseWorkflowMixin(ABC):
         if not recorded:
             # The reply was not saved: a continuation_id would promise state the next step cannot restore.
             response_data.pop("continuation_id", None)
-            response_data["thread_full"] = thread_full_note()
+            response_data["thread_full"] = thread_full_note(bool(response_data.get("next_step_required")))
 
     def _add_workflow_metadata(self, response_data: dict, arguments: dict[str, Any]) -> None:
         """

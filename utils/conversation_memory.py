@@ -361,12 +361,17 @@ def get_thread(thread_id: str) -> ThreadContext | None:
         ) from exc
 
 
-def thread_full_note() -> str:
+def thread_full_note(steps_remaining: bool = False) -> str:
     """What a tool tells the caller when ``add_turn`` refused to save its reply (thread full or gone)."""
-    return (
-        f"This conversation cannot be continued: it reached its {MAX_CONVERSATION_TURNS}-turn limit or no longer "
-        "exists, so this reply was not saved to it. Start a new conversation without a continuation_id."
+    reason = (
+        f"it reached its {MAX_CONVERSATION_TURNS}-turn limit or no longer exists, so this reply was not saved to it."
     )
+    if steps_remaining:
+        return (
+            f"This thread is full: {reason} Finish the remaining steps of this workflow without a continuation_id; "
+            "the conversation cannot be continued afterwards."
+        )
+    return f"This conversation cannot be continued: {reason} Start a new conversation without a continuation_id."
 
 
 def add_turn(
