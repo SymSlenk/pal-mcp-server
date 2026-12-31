@@ -1,5 +1,6 @@
 """Custom API provider implementation."""
 
+import dataclasses
 import logging
 from typing import ClassVar
 
@@ -188,7 +189,17 @@ class CustomProvider(OpenAICompatibleProvider):
         registry = self._get_registry()
         registry_entry = registry.resolve(canonical_name)
         if registry_entry is None and ":" in canonical_name:
-            registry_entry = registry.resolve(canonical_name.split(":", 1)[0])
+            base_entry = registry.resolve(canonical_name.split(":", 1)[0])
+            if base_entry:
+                from utils.model_restrictions import get_restriction_service
+
+                # A copy under the tagged name: callers read model_name as the canonical id.
+                # Opting in a disabled base entry covers its tags, so settle that under the base name.
+                registry_entry = dataclasses.replace(
+                    base_entry,
+                    model_name=canonical_name,
+                    enabled_by_default=get_restriction_service().is_enabled(ProviderType.CUSTOM, base_entry),
+                )
         if registry_entry:
             registry_entry.provider = ProviderType.CUSTOM
             return registry_entry

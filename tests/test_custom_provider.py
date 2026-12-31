@@ -11,6 +11,7 @@ import utils.model_restrictions as model_restrictions
 from providers import ModelProviderRegistry
 from providers.custom import CustomProvider
 from providers.shared import ModelCapabilities, ProviderType
+from tests.mcp_call_helpers import call_tool_text
 
 
 class TestCustomProvider:
@@ -460,3 +461,23 @@ class TestTaggedModelNames:
         assert provider.validate_model_name("llama3.2:1b")
         assert list(ModelProviderRegistry.get_available_models()) == ["mistral"]
         assert ModelProviderRegistry.get_preferred_fallback_model() == "mistral"
+
+    async def test_preferred_tagged_model_is_what_auto_mode_sends(self, start, tmp_path):
+        _, sent = start({"llama3.2": {}}, PREFERRED_MODELS="llama3.2:1b", CUSTOM_ALLOWED_MODELS="llama3.2:1b")
+
+        assert ModelProviderRegistry.get_available_preferred_models() == ["llama3.2:1b"]
+        await call_tool_text(
+            "chat", {"prompt": "hi", "model": "auto", "working_directory_absolute_path": str(tmp_path)}
+        )
+        assert sent == ["llama3.2:1b"]
+
+    @pytest.mark.parametrize("opt_in", ["acme/foo", "acme/foo:q4"])
+    def test_opting_in_a_disabled_base_entry_covers_its_tags(self, start, opt_in):
+        """Otherwise a lower-priority provider that accepts any vendor/model name would take the tagged request."""
+        provider, _ = start({"acme/foo": {"enabled_by_default": False}}, CUSTOM_ALLOWED_MODELS=opt_in)
+
+        capabilities = provider.get_capabilities("acme/foo:q4")
+        assert model_restrictions.get_restriction_service().is_enabled(ProviderType.CUSTOM, capabilities)
+        # The shared registry entry keeps its own name and flag.
+        base_entry = provider._get_registry().resolve("acme/foo")
+        assert (base_entry.model_name, base_entry.enabled_by_default) == ("acme/foo", False)
