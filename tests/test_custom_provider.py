@@ -481,3 +481,13 @@ class TestTaggedModelNames:
         # The shared registry entry keeps its own name and flag.
         base_entry = provider._get_registry().resolve("acme/foo")
         assert (base_entry.model_name, base_entry.enabled_by_default) == ("acme/foo", False)
+
+    async def test_auto_mode_picks_a_tagged_model_only_the_allowlist_names(self, start, tmp_path):
+        provider, sent = start({"llama3.2": {}}, CUSTOM_ALLOWED_MODELS="llama3.2:1b,unknown:7b")
+
+        assert ModelProviderRegistry._get_allowed_models_for_provider(provider, ProviderType.CUSTOM) == ["llama3.2:1b"]
+        await call_tool_text(
+            "chat", {"prompt": "hi", "model": "auto", "working_directory_absolute_path": str(tmp_path)}
+        )
+        assert sent == ["llama3.2:1b"]
+        assert not provider.validate_model_name("llama3.2")

@@ -415,6 +415,13 @@ class ModelProviderRegistry:
             if restriction_service.is_allowed(provider_type, model_name):
                 allowed_models.append(model_name)
 
+        if provider_type == ProviderType.CUSTOM:
+            # A tagged name (llama3.2:1b) can be allowed without being in the manifest.
+            known = {name.lower() for name in supported_models}
+            for entry in sorted(restriction_service.get_allowed_models(provider_type) or ()):
+                if entry not in known and provider.validate_model_name(entry):
+                    allowed_models.append(entry)
+
         return allowed_models
 
     @classmethod
