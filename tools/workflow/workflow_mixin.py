@@ -1377,6 +1377,13 @@ class BaseWorkflowMixin(ABC):
                     del response_data[key]
                 response_data["next_step_required"] = False
                 response_data["next_steps"] = response_data["thread_full"]
+            else:
+                # A finished plan or trace also suggests reusing the id, which is gone from this reply.
+                if "next_steps" in response_data:
+                    response_data["next_steps"] = re.sub(
+                        r"[^.]*\bcontinuation_id\b[^.]*\.", "", response_data["next_steps"]
+                    ).rstrip()
+                response_data.get("output", {}).get("presentation_guidelines", {}).pop("continuation", None)
 
     def _add_workflow_metadata(self, response_data: dict, arguments: dict[str, Any]) -> None:
         """
