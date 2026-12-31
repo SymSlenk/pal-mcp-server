@@ -3,6 +3,7 @@
 import base64
 import os
 import tempfile
+import tracemalloc
 from unittest.mock import Mock, patch
 
 import pytest
@@ -260,6 +261,32 @@ class TestImageValidation:
         with patch("os.path.isfile", return_value=True):
             with pytest.raises(ValueError, match="Failed to read image file"):
                 validate_image(os.path.join(tempfile.gettempdir(), "deleted-before-stat.png"))
+
+    def test_small_file_does_not_allocate_the_whole_limit(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"xx")
+            tmp_file_path = tmp_file.name
+        try:
+            tracemalloc.start()
+            try:
+                validate_image(tmp_file_path, max_size_mb=20.0)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            assert peak < 1024 * 1024
+        finally:
+            os.unlink(tmp_file_path)
+
+    def test_file_that_grows_within_the_limit_is_read_whole(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"x" * 500)
+            tmp_file_path = tmp_file.name
+        try:
+            with patch("os.path.getsize", return_value=2):
+                image_bytes, _ = validate_image(tmp_file_path, max_size_mb=1 / 1024)
+            assert image_bytes == b"x" * 500
+        finally:
+            os.unlink(tmp_file_path)
 
     def test_size_loop_treats_a_directory_as_a_missing_image(self, caplog) -> None:
         """BaseTool's per-image sizing must not stat a path that is not a regular file."""

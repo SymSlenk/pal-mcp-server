@@ -81,10 +81,14 @@ def _validate_file_path(file_path: str, max_size_mb: float) -> tuple[bytes, str]
 
     mime_type = get_image_mime_type(ext)
     try:
-        _validate_size(os.path.getsize(file_path), max_size_mb)
+        size = os.path.getsize(file_path)
+        _validate_size(size, max_size_mb)
         with open(file_path, "rb") as handle:
-            # One byte past the limit shows a file that grew after the stat, without loading all of it.
-            image_bytes = handle.read(int(max_size_mb * 1024 * 1024) + 1)
+            # Sized by the stat: read(n) allocates n bytes up front. One extra byte shows the file grew.
+            image_bytes = handle.read(size + 1)
+            if len(image_bytes) > size:
+                # Take the rest, up to one byte past the limit, so nothing is cut and oversize is refused below.
+                image_bytes += handle.read(int(max_size_mb * 1024 * 1024) + 1 - len(image_bytes))
     except OSError as exc:
         raise ValueError(f"Failed to read image file: {exc}")
     _validate_size(len(image_bytes), max_size_mb)
