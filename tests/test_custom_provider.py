@@ -603,6 +603,24 @@ class TestTaggedModelNames:
         assert "`llama3.2`" not in listing
         assert "unknown:7b" not in listing
 
+    async def test_allowing_latest_also_allows_the_untagged_name(self, start, tmp_path):
+        """Ollama serves the same weights for X and X:latest; other tags are other weights."""
+        provider, sent = start({"llama3.2": {}}, CUSTOM_ALLOWED_MODELS="llama3.2:latest")
+
+        await call_tool_text("chat", self._arguments("chat", "llama3.2", tmp_path))
+
+        assert sent == ["llama3.2"]
+        assert provider.validate_model_name("llama3.2:latest")
+        assert not provider.validate_model_name("llama3.2:1b")
+
+    @pytest.mark.parametrize("variable", ["CUSTOM_ALLOWED_MODELS", "DISABLED_MODELS"])
+    def test_latest_that_is_an_alias_of_another_model_is_not_the_untagged_name(self, start, variable):
+        provider, _ = start({"Acme": {}, "Enterprise": {"aliases": ["Acme:latest"]}}, **{variable: "Acme:latest"})
+
+        listed = variable == "CUSTOM_ALLOWED_MODELS"
+        assert provider.validate_model_name("Enterprise") is listed
+        assert provider.validate_model_name("Acme") is not listed
+
     @staticmethod
     def _arguments(tool: str, model: str, tmp_path) -> dict:
         if tool == "chat":

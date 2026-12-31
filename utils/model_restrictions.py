@@ -54,7 +54,10 @@ def parse_allowed_models(raw: str | None) -> set[str]:
 
 
 def custom_covering_names(canonical: str) -> set[str]:
-    """Other names whose list entry covers this custom model: llama3.2 covers its tag llama3.2:1b.
+    """Other names whose list entry covers this custom model.
+
+    llama3.2 covers its tag llama3.2:1b, and llama3.2:latest covers the untagged
+    llama3.2, because Ollama serves both from the same weights.
 
     ``canonical`` is a lowercase canonical name, never an alias: only there is the
     part after the colon a tag. A name the manifest gives to another model covers
@@ -62,9 +65,9 @@ def custom_covering_names(canonical: str) -> set[str]:
     """
     from providers.custom import CustomProvider
 
-    base = canonical.split(":", 1)[0]
-    entry = CustomProvider._get_registry().resolve(base)
-    return {base} if entry is None or entry.model_name.lower() == base else set()
+    other = canonical.split(":", 1)[0] if ":" in canonical else f"{canonical}:latest"
+    entry = CustomProvider._get_registry().resolve(other)
+    return {other} if entry is None or entry.model_name.lower() == other else set()
 
 
 def parse_disabled_models(raw: str | None) -> tuple[tuple[ProviderType | None, str], ...]:
@@ -329,9 +332,6 @@ class ModelRestrictionService:
         if provider_type == ProviderType.CUSTOM:
             canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
             requested |= custom_covering_names(canonical)
-            # Ollama serves X and X:latest from the same weights, so blocking X:latest blocks X (but not X:1b).
-            if ":" not in canonical:
-                requested.add(f"{canonical}:latest")
 
         for entry in entries:
             if entry in requested:
