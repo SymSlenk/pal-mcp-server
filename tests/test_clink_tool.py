@@ -227,11 +227,15 @@ async def test_clink_tool_capped_array_output_leaves_no_raw_copy_in_metadata(mon
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "content",
-    ["C" * MAX_RESPONSE_CHARS, "C<SUMMARY>" + "D" * (MAX_RESPONSE_CHARS + 10) + "</SUMMARY>"],
-    ids=["exactly-at-limit", "oversize-summary"],
+    ("content", "expected"),
+    [
+        ('{"status": "planned"}', '{"status": "planned"}'),
+        ("C" * MAX_RESPONSE_CHARS, "C" * MAX_RESPONSE_CHARS),
+        ("C<SUMMARY>" + "D" * (MAX_RESPONSE_CHARS + 10) + "</SUMMARY>", "D" * MAX_RESPONSE_CHARS),
+    ],
+    ids=["json-only", "exactly-at-limit", "oversize-summary"],
 )
-async def test_clink_tool_thread_full_note_fits_within_the_limit(monkeypatch, content):
+async def test_clink_tool_thread_full_note_stays_out_of_the_content(monkeypatch, content, expected):
     tool = CLinkTool()
 
     class DummyAgent:
@@ -262,10 +266,11 @@ async def test_clink_tool_thread_full_note_fits_within_the_limit(monkeypatch, co
             "continuation_id": thread_id,
         }
     )
-    reply = json.loads(result[0].text)["content"]
+    payload = json.loads(result[0].text)
 
-    assert reply.endswith(cm.thread_full_note())
-    assert len(reply) <= MAX_RESPONSE_CHARS
+    assert payload["content"] == expected
+    assert payload["metadata"]["thread_full"] == cm.thread_full_note()
+    assert not payload.get("continuation_offer")
 
 
 @pytest.mark.asyncio
