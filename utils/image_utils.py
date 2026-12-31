@@ -80,8 +80,8 @@ def _validate_file_path(file_path: str, max_size_mb: float) -> tuple[bytes, str]
         )
 
     mime_type = get_image_mime_type(ext)
-    _validate_size(os.path.getsize(file_path), max_size_mb)
     try:
+        _validate_size(os.path.getsize(file_path), max_size_mb)
         with open(file_path, "rb") as handle:
             # One byte past the limit shows a file that grew after the stat, without loading all of it.
             image_bytes = handle.read(int(max_size_mb * 1024 * 1024) + 1)

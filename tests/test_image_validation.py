@@ -256,6 +256,11 @@ class TestImageValidation:
         finally:
             os.unlink(tmp_file_path)
 
+    def test_file_deleted_after_the_type_check_raises_value_error(self) -> None:
+        with patch("os.path.isfile", return_value=True):
+            with pytest.raises(ValueError, match="Failed to read image file"):
+                validate_image(os.path.join(tempfile.gettempdir(), "deleted-before-stat.png"))
+
     def test_size_loop_treats_a_directory_as_a_missing_image(self, caplog) -> None:
         """BaseTool's per-image sizing must not stat a path that is not a regular file."""
         from tools.chat import ChatTool
