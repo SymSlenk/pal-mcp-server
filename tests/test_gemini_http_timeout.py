@@ -55,3 +55,9 @@ def test_non_finite_values_are_ignored_like_other_invalid_ones(no_timeout_vars, 
 
     assert GeminiModelProvider(api_key="test-key")._timeout_override is None
     assert f"Invalid CUSTOM_READ_TIMEOUT value '{value}'" in caplog.text
+
+
+def test_a_sub_millisecond_timeout_does_not_become_no_timeout(no_timeout_vars, monkeypatch):
+    monkeypatch.setenv("CUSTOM_READ_TIMEOUT", "0.0005")
+
+    assert GeminiModelProvider(api_key="test-key")._timeout_override == 1

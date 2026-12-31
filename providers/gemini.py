@@ -150,7 +150,9 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
         if timeouts:
             resolved = max(timeouts)
             logger.debug("Using custom Gemini HTTP timeout: %ss", resolved)
-            return int(resolved * 1000)
+            milliseconds = int(resolved * 1000)
+            # google-genai reads 0 as no timeout at all.
+            return max(1, milliseconds) if resolved > 0 else milliseconds
         return None
 
     def _build_request(
