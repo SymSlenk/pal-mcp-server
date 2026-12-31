@@ -53,11 +53,18 @@ def parse_allowed_models(raw: str | None) -> set[str]:
     return {cleaned for token in (raw or "").split(",") if (cleaned := token.strip().lower())}
 
 
-def _custom_base_names(provider_type: ProviderType, names: set[str]) -> set[str]:
-    """Base names of tagged custom models: an Ollama tag picks weights, so an entry naming the base covers every tag."""
-    if provider_type != ProviderType.CUSTOM:
-        return set()
-    return {name.split(":", 1)[0] for name in names if ":" in name}
+def custom_covering_names(canonical: str) -> set[str]:
+    """Other names whose list entry covers this custom model: llama3.2 covers its tag llama3.2:1b.
+
+    ``canonical`` is a lowercase canonical name, never an alias: only there is the
+    part after the colon a tag. A name the manifest gives to another model covers
+    nothing here -- an alias acme of Sandbox says nothing about acme:premium.
+    """
+    from providers.custom import CustomProvider
+
+    base = canonical.split(":", 1)[0]
+    entry = CustomProvider._get_registry().resolve(base)
+    return {base} if entry is None or entry.model_name.lower() == base else set()
 
 
 def parse_disabled_models(raw: str | None) -> tuple[tuple[ProviderType | None, str], ...]:
@@ -307,14 +314,14 @@ class ModelRestrictionService:
         requested = {model_name.lower()}
         if original_name:
             requested.add(original_name.lower())
-        requested |= _custom_base_names(provider_type, requested)
         for name in list(requested):
             resolved = self._resolve_for_blocklist(provider_type, name)
             if resolved:
                 requested.add(resolved)
         if provider_type == ProviderType.CUSTOM:
-            # Ollama serves X and X:latest from the same weights, so blocking X:latest blocks X (but not X:1b).
             canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
+            requested |= custom_covering_names(canonical)
+            # Ollama serves X and X:latest from the same weights, so blocking X:latest blocks X (but not X:1b).
             if ":" not in canonical:
                 requested.add(f"{canonical}:latest")
 
@@ -359,9 +366,8 @@ class ModelRestrictionService:
         if original_name and original_name.lower() != model_name.lower():
             names_to_check.add(original_name.lower())
         if provider_type == ProviderType.CUSTOM:
-            # Only the canonical name has a tag: an alias may contain a colon and name another model.
             canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
-            names_to_check |= _custom_base_names(provider_type, {canonical})
+            names_to_check |= custom_covering_names(canonical)
 
         # If any of the names is in the allowed set, it's allowed
         if any(name in allowed_set for name in names_to_check):

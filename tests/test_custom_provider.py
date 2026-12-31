@@ -520,6 +520,37 @@ class TestTaggedModelNames:
 
         assert sent == ["llama3.2"]
 
+    @pytest.mark.parametrize("tool", ["chat", "thinkdeep"])
+    async def test_allowlisted_alias_does_not_cover_a_model_that_shares_its_prefix(self, start, tmp_path, tool):
+        """acme names Sandbox, so allowing it says nothing about the separate model acme:premium."""
+        provider, sent = start({"Sandbox": {"aliases": ["acme"]}, "acme:premium": {}}, CUSTOM_ALLOWED_MODELS="acme")
+
+        assert (await call_tool(tool, self._arguments(tool, "acme:premium", tmp_path))).is_error
+        await call_tool_text(tool, self._arguments(tool, "acme", tmp_path))
+
+        assert sent == ["Sandbox"]
+        # Each layer refuses it alone.
+        assert not model_restrictions.get_restriction_service().is_allowed(ProviderType.CUSTOM, "acme:premium")
+        assert "acme" not in provider._allowlist_names("acme:premium", "acme:premium")
+
+    @pytest.mark.parametrize("base_in_manifest", [True, False])
+    async def test_blocking_the_base_model_blocks_the_aliases_of_its_tags(self, start, tmp_path, base_in_manifest):
+        """Otherwise auto mode picks the alias and is refused."""
+        models = {"gemma4:e4b": {"aliases": ["local-llama"]}, "mistral": {}}
+        provider, sent = start(models | ({"gemma4": {}} if base_in_manifest else {}), DISABLED_MODELS="custom:gemma4")
+
+        assert ModelProviderRegistry._get_allowed_models_for_provider(provider, ProviderType.CUSTOM) == ["mistral"]
+        await call_tool_text("chat", self._arguments("chat", "auto", tmp_path))
+        assert sent == ["mistral"]
+
+    async def test_blocking_a_model_leaves_an_alias_of_another_model_alone(self, start, tmp_path):
+        _, sent = start({"Acme": {}, "Enterprise": {"aliases": ["Acme:trial"]}}, DISABLED_MODELS="custom:Acme")
+
+        await call_tool_text("chat", self._arguments("chat", "Acme:trial", tmp_path))
+        assert (await call_tool("chat", self._arguments("chat", "Acme:7b", tmp_path))).is_error
+
+        assert sent == ["Enterprise"]
+
     @staticmethod
     def _arguments(tool: str, model: str, tmp_path) -> dict:
         if tool == "chat":

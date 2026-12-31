@@ -175,8 +175,9 @@ class CustomProvider(OpenAICompatibleProvider):
     # ------------------------------------------------------------------
     def _allowlist_names(self, canonical_name: str, requested_name: str) -> set[str]:
         """An allowlist entry naming the base model covers every tag of it (llama3.2 covers llama3.2:1b)."""
-        # Only the canonical name has a tag: a requested alias may contain a colon and name another model.
-        return super()._allowlist_names(canonical_name, requested_name) | {canonical_name.lower().split(":", 1)[0]}
+        from utils.model_restrictions import custom_covering_names
+
+        return super()._allowlist_names(canonical_name, requested_name) | custom_covering_names(canonical_name.lower())
 
     def _lookup_capabilities(
         self,
