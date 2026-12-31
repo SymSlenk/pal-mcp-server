@@ -4,6 +4,7 @@ import pytest
 
 from clink import get_registry
 from clink.agents import AgentOutput
+from clink.agents.codex import CodexAgent
 from clink.agents.gemini import GeminiAgent
 from clink.parsers.base import ParsedCLIResponse
 from clink.parsers.claude import ClaudeJSONParser
@@ -292,7 +293,7 @@ async def test_clink_tool_capped_error_output_leaves_no_copy_in_metadata(monkeyp
     )
     metadata = json.loads(result[0].text)["metadata"]
 
-    assert "errors" not in metadata
+    assert error not in json.dumps(metadata)
     assert "cli_error_payload" not in metadata
 
 
@@ -319,4 +320,40 @@ async def test_clink_tool_capped_recovered_gemini_error_leaves_no_stderr_copy(mo
     metadata = json.loads(result[0].text)["metadata"]
 
     assert message not in json.dumps(metadata)
-    assert "stderr" not in metadata
+    assert len(metadata["stderr"]) <= MAX_RESPONSE_CHARS // 2
+
+
+@pytest.mark.asyncio
+async def test_clink_tool_capped_codex_failure_keeps_its_short_reason(monkeypatch):
+    tool = CLinkTool()
+    stdout = "\n".join(
+        json.dumps(event)
+        for event in [
+            {
+                "type": "item.completed",
+                "item": {"type": "agent_message", "text": "P" * (MAX_RESPONSE_CHARS + 1000)},
+            },
+            {"type": "error", "message": "stream disconnected"},
+        ]
+    )
+    recovered = CodexAgent(tool._registry.get_client("codex"))._recover_from_error(
+        returncode=1,
+        stdout=stdout,
+        stderr="quota exhausted",
+        sanitized_command=["codex"],
+        duration_seconds=0.2,
+        output_file_content=None,
+    )
+
+    class DummyAgent:
+        async def run(self, **kwargs):
+            return recovered
+
+    monkeypatch.setattr("tools.clink.create_agent", lambda client: DummyAgent())
+
+    result = await tool.execute({"prompt": "p", "cli_name": "codex", "absolute_file_paths": [], "images": []})
+    metadata = json.loads(result[0].text)["metadata"]
+
+    assert metadata["output_truncated"] is True
+    assert metadata["errors"] == ["stream disconnected"]
+    assert metadata["stderr"] == "quota exhausted"

@@ -23,6 +23,7 @@ from tools.simple.base import SchemaBuilder, SimpleTool
 logger = logging.getLogger(__name__)
 
 MAX_RESPONSE_CHARS = 20_000
+EXCERPT_CHARS = min(4000, MAX_RESPONSE_CHARS // 2)
 SUMMARY_PATTERN = re.compile(r"<SUMMARY>(.*?)</SUMMARY>", re.IGNORECASE | re.DOTALL)
 
 
@@ -399,8 +400,7 @@ class CLinkTool(SimpleTool):
             }
         )
 
-        excerpt_limit = min(4000, MAX_RESPONSE_CHARS // 2)
-        excerpt = content[:excerpt_limit]
+        excerpt = content[:EXCERPT_CHARS]
         truncated_metadata["output_excerpt_length"] = len(excerpt)
 
         logger.warning(
@@ -437,8 +437,14 @@ class CLinkTool(SimpleTool):
         cleaned = dict(metadata)
         if reason != "normal":
             # The content was capped; the raw CLI output must not ride along in metadata.
-            for key in ("raw", "raw_events", "raw_output_file", "errors", "cli_error_payload", "stderr"):
+            for key in ("raw", "raw_events", "raw_output_file", "cli_error_payload"):
                 cleaned.pop(key, None)
+            # These may be the only statement of why the CLI failed, so bound them; the end names the failure.
+            errors = cleaned.get("errors")
+            if errors and len("\n".join(errors)) > EXCERPT_CHARS:
+                cleaned["errors"] = ["\n".join(errors)[-EXCERPT_CHARS:]]
+            if len(cleaned.get("stderr", "")) > EXCERPT_CHARS:
+                cleaned["stderr"] = cleaned["stderr"][-EXCERPT_CHARS:]
         events = cleaned.pop("events", None)
         if events is not None:
             cleaned[f"events_removed_for_{reason}"] = True
