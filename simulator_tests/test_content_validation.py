@@ -60,7 +60,7 @@ DATABASE_CONFIG = {
             # Get timestamp for log filtering
             import datetime
 
-            start_time = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+            start_time = datetime.datetime.now().isoformat(timespec="milliseconds")
 
             # Test 1: Initial tool call with validation file
             self.logger.info("  1: Testing initial tool call with file")

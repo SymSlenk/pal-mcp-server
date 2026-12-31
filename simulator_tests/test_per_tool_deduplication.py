@@ -57,7 +57,7 @@ def divide(x, y):
             # Get timestamp for log filtering
             import datetime
 
-            start_time = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+            start_time = datetime.datetime.now().isoformat(timespec="milliseconds")
 
             # Step 1: precommit tool with dummy file (low thinking mode)
             self.logger.info("  Step 1: precommit tool with dummy file")

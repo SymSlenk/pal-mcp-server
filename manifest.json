@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "palaver-mcp-server",
   "display_name": "PAL",
-  "version": "13.0.0",
+  "version": "13.3.3",
   "description": "Consult Gemini, OpenAI, OpenRouter and local models from Claude.",
   "long_description": "PAL (Provider Abstraction Layer) lets Claude hand work to other models — second opinions, multi-model consensus, code review, debugging, planning, and CLI-to-CLI bridging (clink) — while keeping one conversation context. Configure at least one provider key; the rest can stay empty. Claude Desktop installs the Python dependencies with uv on first launch.",
   "author": {
@@ -43,6 +43,8 @@
         "OPENAI_API_KEY": "${user_config.openai_api_key}",
         "OPENROUTER_API_KEY": "${user_config.openrouter_api_key}",
         "OPENCODE_API_KEY": "${user_config.opencode_api_key}",
+        "PARITY5_API_KEY": "${user_config.parity5_api_key}",
+        "PARITY5_RULE": "${user_config.parity5_rule}",
         "CUSTOM_API_URL": "${user_config.custom_api_url}",
         "DEFAULT_MODEL": "${user_config.default_model}",
         "DISABLED_TOOLS": "${user_config.disabled_tools}"
@@ -80,6 +82,21 @@
       "title": "OpenCode Go API key",
       "description": "From https://opencode.ai/docs/go/. Leave empty to skip this provider.",
       "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "parity5_api_key": {
+      "type": "string",
+      "title": "Parity5 API key",
+      "description": "Sends model calls through the Parity5 relay (https://api.parity5.ai). Needs the Parity5 rule too. Leave empty to skip this provider.",
+      "sensitive": true,
+      "required": false,
+      "default": ""
+    },
+    "parity5_rule": {
+      "type": "string",
+      "title": "Parity5 rule",
+      "description": "The Parity5 rule id your key's requests run under, e.g. proxy_rule. Required with the Parity5 API key.",
       "required": false,
       "default": ""
     },

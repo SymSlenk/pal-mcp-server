@@ -27,11 +27,16 @@ def _label(provider_type: ProviderType) -> str:
     return ModelProviderRegistry.provider_class_for(provider_type).display_label()
 
 
+def _register(provider_type: ProviderType) -> None:
+    ModelProviderRegistry.register_provider(provider_type, ModelProviderRegistry.provider_class_for(provider_type))
+
+
 def test_no_policy_means_no_note(clean_policy_env):
     assert _note() is None
 
 
 def test_note_covers_opencode_go_allowlist(clean_policy_env):
+    _register(ProviderType.OPENCODE_GO)
     clean_policy_env.setenv("OPENCODE_GO_ALLOWED_MODELS", "kimi-k2, glm-4.6")
 
     note = _note()
@@ -41,6 +46,7 @@ def test_note_covers_opencode_go_allowlist(clean_policy_env):
 
 
 def test_note_covers_custom_allowlist(clean_policy_env):
+    _register(ProviderType.CUSTOM)
     clean_policy_env.setenv("CUSTOM_ALLOWED_MODELS", "local-llama")
 
     note = _note()

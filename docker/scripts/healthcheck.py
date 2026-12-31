@@ -9,12 +9,12 @@ import sys
 from pathlib import Path
 
 try:
-    from utils.env import get_env
+    from utils.env import get_env, parity5_only_enabled
 except ImportError:  # pragma: no cover - resolves module path inside container
     project_root = Path(__file__).resolve().parents[2]
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
-    from utils.env import get_env  # type: ignore[import-error]
+    from utils.env import get_env, parity5_only_enabled  # type: ignore[import-error]
 
 
 def check_process():
@@ -68,9 +68,22 @@ def check_environment():
         "GOOGLE_API_KEY",
         "OPENAI_API_KEY",
         "OPENROUTER_API_KEY",
+        "PARITY5_API_KEY",
     ]
 
-    has_api_key = any(get_env(key) for key in api_keys)
+    # In only-mode the server ignores every other key.
+    if parity5_only_enabled():
+        api_keys = ["PARITY5_API_KEY"]
+
+    # Parity5 registers only with its rule and a real key, so its key alone is not a usable provider.
+    has_api_key = any(
+        get_env(key)
+        and (
+            key != "PARITY5_API_KEY"
+            or ((get_env("PARITY5_RULE") or "").strip() and get_env(key) != "your_parity5_api_key_here")
+        )
+        for key in api_keys
+    )
     if not has_api_key:
         print("No API keys found in environment", file=sys.stderr)
         return False

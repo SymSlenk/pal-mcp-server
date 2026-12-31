@@ -71,7 +71,7 @@ def hash_pwd(pwd):
             # Get timestamp for log filtering
             import datetime
 
-            start_time = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+            start_time = datetime.datetime.now().isoformat(timespec="milliseconds")
 
             # Tool chain: chat → analyze → debug → codereview → precommit
             # Each step builds on the previous with cross-tool continuation

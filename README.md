@@ -16,7 +16,7 @@
 > server key; the tools stay `mcp__pal__*`, and the `PAL_*` environment
 > variables and `~/.local/state/pal-mcp-server` state directory are unchanged.
 
-A Model Context Protocol server that connects AI CLIs to multiple AI models. It works with Claude Code, Gemini CLI, Codex CLI, Qwen Code CLI, and Cursor, and supports providers including Gemini, OpenAI, Anthropic, Ollama, OpenRouter, and OpenCode Go.
+A Model Context Protocol server that connects AI CLIs to multiple AI models. It works with Claude Code, Gemini CLI, Codex CLI, Qwen Code CLI, and Cursor, and supports providers including Gemini, OpenAI, OpenRouter (which also reaches Claude models), OpenCode Go, and Ollama or any other OpenAI-compatible local server.
 
 ---
 
@@ -32,7 +32,7 @@ PAL MCP is a Model Context Protocol server that connects AI CLIs like [Claude Co
 
 It supports **conversation threading**, so your CLI can discuss ideas with multiple AI models, exchange reasoning, get second opinions, and run collaborative debates between models to reach deeper insights. Context carries forward seamlessly across tools and models, enabling workflows like multi-model code review → automated planning → implementation → pre-commit validation within a single thread — one model remembers what another said steps earlier.
 
-You stay in control. Your CLI orchestrates the AI team, but you decide the workflow, crafting prompts that bring in Gemini Pro, GPT-5, Flash, or local offline models exactly when needed.
+You stay in control. Your CLI orchestrates the AI team, but you decide the workflow, crafting prompts that bring in Gemini Pro, GPT-6, Flash, or local offline models exactly when needed.
 
 ## Quick Start (5 minutes)
 
@@ -41,7 +41,7 @@ You stay in control. Your CLI orchestrates the AI team, but you decide the workf
 **1. Get API Keys** (choose one or more):
 - [OpenRouter](https://openrouter.ai/) - Access multiple models with one API
 - [Gemini](https://makersuite.google.com/app/apikey) - Google's latest models
-- [OpenAI](https://platform.openai.com/api-keys) - O3, GPT-5 series
+- [OpenAI](https://platform.openai.com/api-keys) - GPT-6, GPT-5.6 series
 - [OpenCode Go](https://opencode.ai/docs/go/) - Flat-rate subscription for open-source coding models
 - [Ollama](https://ollama.ai/) - Local models (free)
 
@@ -106,7 +106,7 @@ cd palaver-mcp-server
 **3. Start Using!**
 ```
 "Use pal to analyze this code for security issues with gemini pro"
-"Debug this error with o3 and then get flash to suggest optimizations"
+"Debug this error with sol and then get flash to suggest optimizations"
 "Plan the migration strategy with pal, get consensus from multiple models"
 "clink with cli_name=\"gemini\" role=\"planner\" to draft a phased rollout plan"
 ```
@@ -126,8 +126,13 @@ PAL activates any provider that has credentials in your `.env`. Set the environm
 | Gemini | `GEMINI_API_KEY` | `GEMINI_BASE_URL`, `GOOGLE_ALLOWED_MODELS` |
 | OpenAI | `OPENAI_API_KEY` | `OPENAI_ALLOWED_MODELS` |
 | OpenCode Go | `OPENCODE_API_KEY` | `OPENCODE_GO_ALLOWED_MODELS`, `OPENCODE_GO_MODELS_CONFIG_PATH` |
+| Parity5 | `PARITY5_API_KEY`, `PARITY5_RULE` | `PARITY5_ONLY`, `PARITY5_ALLOWED_MODELS`, `PARITY5_MODELS_CONFIG_PATH` |
 | OpenRouter | `OPENROUTER_API_KEY` | `OPENROUTER_ALLOWED_MODELS`, `OPENROUTER_MODELS_CONFIG_PATH` |
 | Local/Custom (Ollama, vLLM, LM Studio) | `CUSTOM_API_URL` | `CUSTOM_API_KEY` (empty for Ollama), `CUSTOM_MODEL_NAME`, `CUSTOM_ALLOWED_MODELS`, `CUSTOM_MODELS_CONFIG_PATH` |
+
+**Parity5.** The Parity5 provider sends model calls through the [Parity5](https://api.parity5.ai) relay, which records each call as evidence under your tenant. Parity5 holds the vendor credentials: you set no vendor key for it, and PAL never sends one. Its models are listed in `conf/parity5_models.json` (OpenAI and xAI Grok for now). Each has a `p5-` alias, such as `p5-gpt-5.5` or `p5-grok`. Parity5 rejects a request in which a single message or image is over 16 MiB of characters, so PAL refuses such a request before sending it. xAI rejects images under 512 total pixels. A bare model name that Gemini or OpenAI also serves (`gpt-5.5`, for example) goes to that provider when it is configured, so use the `p5-` name to reach Parity5. A bare name Parity5 shares with OpenRouter, Custom or OpenCode Go (`grok-4.6`, for example) goes to Parity5.
+
+Set `PARITY5_ONLY=true` to make Parity5 the only provider. Because it is a security gate, any value other than `false`, `0`, `no`, `off` or empty turns it on. The other providers are not registered even when their keys are set, and the server refuses to start if Parity5 cannot (no fallback to direct keys). The `clink` tool is not affected: the Claude, Codex and Gemini CLIs it runs keep their own subscriptions and do not go through Parity5.
 
 **Removed providers.** These keys are ignored, and the server logs a warning at startup when one is set:
 
@@ -268,7 +273,7 @@ Videos demonstrating the `chat`, `consensus`, `precommit`, `apilookup`, and `cha
 
 **Model Support**
 - Multiple providers — Gemini, OpenAI, OpenRouter, OpenCode Go, Ollama
-- Latest models — GPT-5, Gemini 3.0 Pro, O3, local Llama
+- Latest models — GPT-6, Gemini 3.0 Pro, local Llama
 - [Thinking modes](docs/advanced-usage.md#thinking-modes) — control reasoning depth vs cost
 - Vision support — analyze images, diagrams, screenshots
 
@@ -282,9 +287,9 @@ Videos demonstrating the `chat`, `consensus`, `precommit`, `apilookup`, and `cha
 
 **Multi-model Code Review:**
 ```
-"Perform a codereview using gemini pro and o3, then use planner to create a fix strategy"
+"Perform a codereview using gemini pro and sol, then use planner to create a fix strategy"
 ```
-→ Claude reviews code systematically → Consults Gemini Pro → Gets O3's perspective → Creates unified action plan
+→ Claude reviews code systematically → Consults Gemini Pro → Gets Sol's perspective → Creates unified action plan
 
 **Collaborative Debugging:**
 ```
@@ -299,7 +304,7 @@ See the [Advanced Usage Guide](docs/advanced-usage.md) for complex workflows, mo
 | Layer | Choice |
 |---|---|
 | Language | Python 3.10+ |
-| Protocol | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (`mcp~=1.29`) |
+| Protocol | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (`mcp~=2.1`) |
 | Packaging / env | [uv](https://docs.astral.sh/uv/) with `uv.lock`, setuptools build backend |
 | Lint & format | [ruff](https://docs.astral.sh/ruff/) |
 | Type check | [ty](https://github.com/astral-sh/ty) (pre-1.0, advisory) |

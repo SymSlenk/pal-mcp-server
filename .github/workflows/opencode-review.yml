@@ -1,0 +1,22 @@
+name: OpenCode review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+jobs:
+  opencode-review:
+    # A local copy: upstream accepts only Zen ids (opencode/<id>), and paid Zen
+    # ids bill credit. This repo reviews with a Go-plan model instead.
+    uses: ./.github/workflows/reusable-opencode-review.yml
+    # Explicit, so the scopes do not depend on the repo's default workflow permissions.
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      model: opencode-go/gpt-6-luna
+      # The default ruleset requires conversation resolution, so each inline
+      # comment would block merging until resolved (laurigates/.github#100).
+      inline-comments: false
+    secrets:
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
