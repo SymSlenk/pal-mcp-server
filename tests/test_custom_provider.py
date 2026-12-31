@@ -593,6 +593,16 @@ class TestTaggedModelNames:
 
         assert sent == ["Acme:Q4_K_M"]
 
+    async def test_listmodels_lists_a_tag_only_the_allowlist_names(self, start):
+        start({"llama3.2": {}}, CUSTOM_ALLOWED_MODELS="llama3.2:1b,unknown:7b")
+
+        listing = await call_tool_text("listmodels")
+
+        assert "- `llama3.2:1b` → `llama3.2:1b` (128K context)" in listing
+        assert "No models are currently allowed" not in listing
+        assert "`llama3.2`" not in listing
+        assert "unknown:7b" not in listing
+
     @staticmethod
     def _arguments(tool: str, model: str, tmp_path) -> dict:
         if tool == "chat":
