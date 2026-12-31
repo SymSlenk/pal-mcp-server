@@ -10,6 +10,7 @@ import pytest
 import utils.model_restrictions as model_restrictions
 from providers import ModelProviderRegistry
 from providers.custom import CustomProvider
+from providers.openai import OpenAIModelProvider
 from providers.shared import ModelCapabilities, ProviderType
 from tests.mcp_call_helpers import call_tool, call_tool_text
 
@@ -550,6 +551,30 @@ class TestTaggedModelNames:
         assert (await call_tool("chat", self._arguments("chat", "Acme:7b", tmp_path))).is_error
 
         assert sent == ["Enterprise"]
+
+    @pytest.mark.parametrize("env", [{}, {"DISABLED_MODELS": "custom:o3"}])
+    async def test_option_on_a_name_a_native_provider_serves_stays_an_option(self, start, tmp_path, monkeypatch, env):
+        """OpenAI outranks the custom endpoint for o3, so it does for o3:high too."""
+        _, sent = start({"o3": {}, "o3:mini-q4": {}}, OPENAI_API_KEY="sk-test", **env)
+        openai_sent: list[str] = []
+
+        async def record(_self, request):
+            openai_sent.append(request["model"])
+            choice = SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok"))
+            return SimpleNamespace(
+                model=request["model"], id="x", created=0, usage=None, choices=[choice], output_text="ok", output=[]
+            )
+
+        monkeypatch.setattr(OpenAIModelProvider, "_call_api", record)
+
+        for name in ("o3", "o3:high", "o3:for"):
+            await call_tool_text("thinkdeep", self._arguments("thinkdeep", name, tmp_path))
+        assert (openai_sent, sent) == (["o3", "o3", "o3"], [])
+
+        # A tag the manifest spells out is a model of its own.
+        if not env:
+            await call_tool_text("thinkdeep", self._arguments("thinkdeep", "o3:mini-q4", tmp_path))
+            assert sent == ["o3:mini-q4"]
 
     @staticmethod
     def _arguments(tool: str, model: str, tmp_path) -> dict:
