@@ -418,26 +418,7 @@ class ModelProviderRegistry:
             if restriction_service.is_allowed(provider_type, model_name):
                 allowed_models.append(model_name)
 
-        if provider_type == ProviderType.CUSTOM:
-            allowed_models.extend(cls.allowlisted_custom_tags(provider, supported_models))
-
         return allowed_models
-
-    @classmethod
-    def allowlisted_custom_tags(cls, provider: ModelProvider, known_names: list[str]) -> list[str]:
-        """Allowlist entries the custom provider accepts beyond ``known_names``.
-
-        A tagged name (llama3.2:1b) can be allowed without being in the manifest.
-        """
-        from utils.model_restrictions import get_restriction_service
-
-        restriction_service = get_restriction_service()
-        known = {name.lower() for name in known_names}
-        return [
-            restriction_service.allowlist_spelling(ProviderType.CUSTOM, entry)
-            for entry in sorted(restriction_service.get_allowed_models(ProviderType.CUSTOM) or ())
-            if entry not in known and provider.validate_model_name(entry)
-        ]
 
     @classmethod
     def resolve_preferred_model(cls, name: str) -> str | None:

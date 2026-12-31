@@ -52,23 +52,6 @@ def parse_allowed_models(raw: str | None) -> set[str]:
     return {cleaned for token in (raw or "").split(",") if (cleaned := token.strip().lower())}
 
 
-def custom_covering_names(canonical: str) -> set[str]:
-    """Other names whose list entry covers this custom model.
-
-    llama3.2 covers its tag llama3.2:1b, and llama3.2:latest covers the untagged
-    llama3.2, because Ollama serves both from the same weights.
-
-    ``canonical`` is a lowercase canonical name, never an alias: only there is the
-    part after the colon a tag. A name the manifest gives to another model covers
-    nothing here -- an alias acme of Sandbox says nothing about acme:premium.
-    """
-    from providers.custom import CustomProvider
-
-    other = canonical.split(":", 1)[0] if ":" in canonical else f"{canonical}:latest"
-    entry = CustomProvider._get_registry().resolve(other)
-    return {other} if entry is None or entry.model_name.lower() == other else set()
-
-
 def parse_disabled_models(raw: str | None) -> tuple[tuple[ProviderType | None, str], ...]:
     """Split ``DISABLED_MODELS`` into ``(provider scope or None, lowercase name)`` pairs.
 
@@ -136,8 +119,6 @@ class ModelRestrictionService:
     def __init__(self):
         """Initialize the restriction service by loading from environment."""
         self.restrictions: dict[ProviderType, set[str]] = {}
-        #: Allowlist entries as the user spelled them, keyed by the lowercase form.
-        self._allowlist_spelling: dict[ProviderType, dict[str, str]] = {}
         self._env_var_used: dict[ProviderType, str] = {}
         self._alias_resolution_cache: dict[ProviderType, dict[str, str]] = defaultdict(dict)
         self.disabled_models: tuple[tuple[ProviderType | None, str], ...] = ()
@@ -158,9 +139,6 @@ class ModelRestrictionService:
                 models = parse_allowed_models(env_value)
                 if models:
                     self.restrictions[provider_type] = models
-                    self._allowlist_spelling[provider_type] = {
-                        token.strip().lower(): token.strip() for token in env_value.split(",")
-                    }
                     self._env_var_used[provider_type] = env_var
                     self._alias_resolution_cache[provider_type] = {}
                     logger.info(f"{provider_type.value} allowed models: {sorted(models)}")
@@ -174,12 +152,9 @@ class ModelRestrictionService:
             logger.info(f"Disabled models: {self._format_disabled_models()}")
 
         raw_preferred = get_env(PREFERRED_MODELS_ENV) or ""
-        # In the user's spelling: a tagged custom name goes to the API as written here.
-        preferred: dict[str, str] = {}
-        for name in raw_preferred.split(","):
-            if name.strip():
-                preferred.setdefault(name.strip().lower(), name.strip())
-        self.preferred_models = tuple(preferred.values())
+        self.preferred_models = tuple(
+            dict.fromkeys(name.strip().lower() for name in raw_preferred.split(",") if name.strip())
+        )
         if self.preferred_models:
             logger.info(f"Preferred models: {', '.join(self.preferred_models)}")
 
@@ -311,9 +286,6 @@ class ModelRestrictionService:
             resolved = self._resolve_for_blocklist(provider_type, name)
             if resolved:
                 requested.add(resolved)
-        if provider_type == ProviderType.CUSTOM:
-            canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
-            requested |= custom_covering_names(canonical)
 
         for entry in entries:
             if entry in requested:
@@ -355,9 +327,6 @@ class ModelRestrictionService:
         names_to_check = {model_name.lower()}
         if original_name and original_name.lower() != model_name.lower():
             names_to_check.add(original_name.lower())
-        if provider_type == ProviderType.CUSTOM:
-            canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
-            names_to_check |= custom_covering_names(canonical)
 
         # If any of the names is in the allowed set, it's allowed
         if any(name in allowed_set for name in names_to_check):
@@ -408,9 +377,7 @@ class ModelRestrictionService:
         if getattr(capabilities, "enabled_by_default", True):
             return True
         canonical = capabilities.model_name.lower()
-        return canonical in self.restrictions.get(provider_type, set()) or canonical in {
-            name.lower() for name in self.preferred_models
-        }
+        return canonical in self.restrictions.get(provider_type, set()) or canonical in self.preferred_models
 
     def get_allowed_models(self, provider_type: ProviderType) -> set[str] | None:
         """
@@ -423,10 +390,6 @@ class ModelRestrictionService:
             Set of allowed model names, or None if no restrictions
         """
         return self.restrictions.get(provider_type)
-
-    def allowlist_spelling(self, provider_type: ProviderType, entry: str) -> str:
-        """The allowlist entry as the user wrote it, for use as a model name."""
-        return self._allowlist_spelling.get(provider_type, {}).get(entry, entry)
 
     def has_restrictions(self, provider_type: ProviderType) -> bool:
         """

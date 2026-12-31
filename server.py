@@ -909,35 +909,16 @@ async def _dispatch_tool_call(
         # EARLY MODEL RESOLUTION AT MCP BOUNDARY
         # Resolve model before passing to tool - this ensures consistent model handling
         # NOTE: Consensus tool is exempt as it handles multiple models internally
-        from providers.custom import STANCE_OPTIONS, CustomProvider
         from providers.registry import ModelProviderRegistry
-        from providers.shared import ProviderType
         from utils.file_utils import check_total_file_size
         from utils.model_context import ModelContext
-        from utils.model_restrictions import _recognizes
 
         # Get model from arguments or use default
         model_name = arguments.get("model") or DEFAULT_MODEL
         logger.debug(f"Initial model for {name}: {model_name}")
 
         # Parse model:option format if present
-        requested_model = ":".join(part.strip() for part in model_name.split(":"))
-        if arguments.get("model"):
-            arguments["model"] = requested_model  # chat reads the name from here
         model_name, model_option = parse_model_option(model_name)
-        if model_option and model_option.lower() not in STANCE_OPTIONS:
-            # An Ollama tag (llama3.2:1b) is part of the model name, not an option. Asked without
-            # policy, so a blocked tag is refused below instead of running the base model.
-            custom_provider = ModelProviderRegistry.get_provider(ProviderType.CUSTOM)
-            if custom_provider and _recognizes(custom_provider, requested_model):
-                # Unless the manifest spells the tag out, a native provider that serves the base name keeps it.
-                priority = ModelProviderRegistry.PROVIDER_PRIORITY_ORDER
-                base_provider = ModelProviderRegistry.get_provider_for_model(model_name)
-                native = base_provider is not None and (
-                    priority.index(base_provider.get_provider_type()) < priority.index(ProviderType.CUSTOM)
-                )
-                if not native or CustomProvider._get_registry().resolve(requested_model):
-                    model_name, model_option = requested_model, None
         if model_option:
             logger.info(f"Parsed model format - model: '{model_name}', option: '{model_option}'")
         else:
