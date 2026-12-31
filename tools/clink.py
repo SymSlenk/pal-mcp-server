@@ -23,6 +23,7 @@ from tools.simple.base import SchemaBuilder, SimpleTool
 logger = logging.getLogger(__name__)
 
 MAX_RESPONSE_CHARS = 20_000
+EXCERPT_CHARS = min(4000, MAX_RESPONSE_CHARS // 2)
 SUMMARY_PATTERN = re.compile(r"<SUMMARY>(.*?)</SUMMARY>", re.IGNORECASE | re.DOTALL)
 
 
@@ -241,13 +242,19 @@ class CLinkTool(SimpleTool):
         # new thread (issue #174), so clink records it for new and continued
         # threads alike.
         thread_id = continuation_id or new_thread_id
+        recorded = True
         if thread_id:
             try:
-                self._record_assistant_turn(thread_id, content, request, model_info)
+                recorded = self._record_assistant_turn(thread_id, content, request, model_info)
             except Exception:
                 logger.debug("Failed to record assistant turn for thread %s", thread_id, exc_info=True)
+        if not recorded:
+            from utils.conversation_memory import thread_full_note
 
-        continuation_offer = self._create_continuation_offer(request, model_info, new_thread_id)
+            # In metadata: a role may require the content to stay JSON.
+            metadata["thread_full"] = thread_full_note()
+
+        continuation_offer = self._create_continuation_offer(request, model_info, new_thread_id) if recorded else None
         if continuation_offer:
             tool_output = self._create_continuation_offer_response(
                 content,
@@ -383,8 +390,7 @@ class CLinkTool(SimpleTool):
             }
         )
 
-        excerpt_limit = min(4000, MAX_RESPONSE_CHARS // 2)
-        excerpt = content[:excerpt_limit]
+        excerpt = content[:EXCERPT_CHARS]
         truncated_metadata["output_excerpt_length"] = len(excerpt)
 
         logger.warning(
@@ -419,6 +425,20 @@ class CLinkTool(SimpleTool):
         reason: str,
     ) -> dict[str, Any]:
         cleaned = dict(metadata)
+        if reason != "normal":
+            # The content was capped; the raw CLI output must not ride along in metadata.
+            for key in ("raw", "raw_events", "raw_output_file"):
+                cleaned.pop(key, None)
+            payload = cleaned.pop("cli_error_payload", None)
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict) and isinstance(error.get("message"), str):
+                cleaned["cli_error_message"] = error["message"][:EXCERPT_CHARS]
+            # These may be the only statement of why the CLI failed, so bound them; the end names the failure.
+            errors = cleaned.get("errors")
+            if errors and len("\n".join(errors)) > EXCERPT_CHARS:
+                cleaned["errors"] = ["\n".join(errors)[-EXCERPT_CHARS:]]
+            if len(cleaned.get("stderr", "")) > EXCERPT_CHARS:
+                cleaned["stderr"] = cleaned["stderr"][-EXCERPT_CHARS:]
         events = cleaned.pop("events", None)
         if events is not None:
             cleaned[f"events_removed_for_{reason}"] = True

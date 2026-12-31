@@ -565,8 +565,12 @@ class OpenAICompatibleProvider(ModelProvider):
 
     def _is_error_retryable(self, error: Exception) -> bool:
         """Determine if an error should be retried based on structured error codes."""
+        status = self._http_status_code(error)
+        if status is not None and status != 429:
+            return status == 408 or status >= 500
         error_str = str(error).lower()
-        if "429" in error_str:
+        if status == 429 or "429" in error_str:
+            permanent_codes = ["invalid_request_error", "context_length_exceeded"]
             error_type = None
             error_code = None
             try:
@@ -601,7 +605,20 @@ class OpenAICompatibleProvider(ModelProvider):
             if error_type == "tokens":
                 logging.debug(f"Non-retryable 429: token-related error (type={error_type}, code={error_code})")
                 return False
-            elif error_code in ["invalid_request_error", "context_length_exceeded"]:
+            elif error_code in permanent_codes or (
+                # A plain-text body has no structured code; the same codes are then looked for in the text.
+                error_type is None
+                and error_code is None
+                and any(
+                    text in error_str
+                    for text in [
+                        *permanent_codes,
+                        "insufficient_quota",
+                        "context length",
+                        "exceeded your current quota",
+                    ]
+                )
+            ):
                 logging.debug(f"Non-retryable 429: permanent failure (type={error_type}, code={error_code})")
                 return False
             else:

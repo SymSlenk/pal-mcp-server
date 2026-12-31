@@ -60,19 +60,16 @@ def _validate_data_url(image_data_url: str, max_size_mb: float) -> tuple[bytes, 
     except binascii.Error as exc:
         raise ValueError(f"Invalid base64 data: {exc}")
 
-    _validate_size(image_bytes, max_size_mb)
+    _validate_size(len(image_bytes), max_size_mb)
     return image_bytes, mime_type
 
 
 def _validate_file_path(file_path: str, max_size_mb: float) -> tuple[bytes, str]:
     """Validate an image loaded from the filesystem."""
-    try:
-        with open(file_path, "rb") as handle:
-            image_bytes = handle.read()
-    except FileNotFoundError:
-        raise ValueError(f"Image file not found: {file_path}")
-    except OSError as exc:
-        raise ValueError(f"Failed to read image file: {exc}")
+    # Settle what the path is before reading it: a device or FIFO would never stop yielding bytes.
+    if not os.path.isfile(file_path):
+        kind = "not a regular file" if os.path.exists(file_path) else "not found"
+        raise ValueError(f"Image file {kind}: {file_path}")
 
     ext = os.path.splitext(file_path)[1].lower()
     if ext not in IMAGES:
@@ -83,12 +80,23 @@ def _validate_file_path(file_path: str, max_size_mb: float) -> tuple[bytes, str]
         )
 
     mime_type = get_image_mime_type(ext)
-    _validate_size(image_bytes, max_size_mb)
+    try:
+        size = os.path.getsize(file_path)
+        _validate_size(size, max_size_mb)
+        with open(file_path, "rb") as handle:
+            # Sized by the stat: read(n) allocates n bytes up front. One extra byte shows the file grew.
+            image_bytes = handle.read(size + 1)
+            if len(image_bytes) > size:
+                # Take the rest, up to one byte past the limit, so nothing is cut and oversize is refused below.
+                image_bytes += handle.read(int(max_size_mb * 1024 * 1024) + 1 - len(image_bytes))
+    except OSError as exc:
+        raise ValueError(f"Failed to read image file: {exc}")
+    _validate_size(len(image_bytes), max_size_mb)
     return image_bytes, mime_type
 
 
-def _validate_size(image_bytes: bytes, max_size_mb: float) -> None:
+def _validate_size(size_bytes: int, max_size_mb: float) -> None:
     """Ensure the image does not exceed the configured size limit."""
-    size_mb = len(image_bytes) / (1024 * 1024)
+    size_mb = size_bytes / (1024 * 1024)
     if size_mb > max_size_mb:
         raise ValueError(f"Image too large: {size_mb:.1f}MB (max: {max_size_mb}MB)")

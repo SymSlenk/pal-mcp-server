@@ -2,6 +2,7 @@
 
 import base64
 import logging
+import math
 import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -128,8 +129,8 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
                 self._client = genai.Client(api_key=self.api_key)
         return self._client
 
-    def _resolve_http_timeout(self) -> float | None:
-        """Compute timeout override from shared custom timeout environment variables."""
+    def _resolve_http_timeout(self) -> int | None:
+        """Largest CUSTOM_*_TIMEOUT value (seconds) as the milliseconds google-genai's HttpOptions takes."""
         timeouts: list[float] = []
         for env_var in [
             "CUSTOM_CONNECT_TIMEOUT",
@@ -140,13 +141,18 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
             raw_value = get_env(env_var)
             if raw_value:
                 try:
-                    timeouts.append(float(raw_value))
+                    seconds = float(raw_value)
+                    if not math.isfinite(seconds * 1000):  # nan, inf, or too large to express in ms
+                        raise ValueError(raw_value)
+                    timeouts.append(seconds)
                 except (TypeError, ValueError):
                     logger.warning("Invalid %s value SQ%sSQ; ignoring.".replace("SQ", chr(39)), env_var, raw_value)
         if timeouts:
             resolved = max(timeouts)
             logger.debug("Using custom Gemini HTTP timeout: %ss", resolved)
-            return resolved
+            milliseconds = int(resolved * 1000)
+            # google-genai reads 0 as no timeout at all.
+            return max(1, milliseconds) if resolved > 0 else milliseconds
         return None
 
     def _build_request(
@@ -408,6 +414,9 @@ class GeminiModelProvider(RegistryBackedProviderMixin, ModelProvider):
 
     def _is_error_retryable(self, error: Exception) -> bool:
         """Determine if an error should be retried based on structured error codes."""
+        status = self._http_status_code(error)
+        if status is not None and status != 429:
+            return status == 408 or status >= 500
         error_str = str(error).lower()
         if "429" in error_str or "quota" in error_str or "resource_exhausted" in error_str:
             non_retryable_indicators = [

@@ -3,6 +3,7 @@
 import base64
 import os
 import tempfile
+import tracemalloc
 from unittest.mock import Mock, patch
 
 import pytest
@@ -215,6 +216,92 @@ class TestImageValidation:
                 assert image_bytes == b"dummy image data"
             finally:
                 os.unlink(tmp_file_path)
+
+    @pytest.mark.skipif(not os.path.exists("/dev/zero"), reason="no /dev/zero on this host")
+    def test_device_file_is_refused_without_being_opened(self) -> None:
+        with patch("builtins.open") as opened, pytest.raises(ValueError, match="not a regular file"):
+            validate_image("/dev/zero")
+        opened.assert_not_called()
+
+    def test_directory_is_refused_without_being_opened(self) -> None:
+        directory = tempfile.mkdtemp(suffix=".png")
+        try:
+            with patch("builtins.open") as opened, pytest.raises(ValueError, match="not a regular file"):
+                validate_image(directory)
+            opened.assert_not_called()
+        finally:
+            os.rmdir(directory)
+
+    def test_oversize_file_is_refused_before_it_is_read(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"x" * (21 * 1024 * 1024))
+            tmp_file_path = tmp_file.name
+        try:
+            with patch("builtins.open") as opened, pytest.raises(ValueError, match="Image too large: 21.0MB"):
+                validate_image(tmp_file_path, max_size_mb=20.0)
+            opened.assert_not_called()
+        finally:
+            os.unlink(tmp_file_path)
+
+    def test_file_that_grows_after_the_size_check_is_refused(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"xx")
+            tmp_file_path = tmp_file.name
+        try:
+            # The stat saw the small file; what gets read is bigger.
+            with patch("os.path.getsize", return_value=2):
+                with open(tmp_file_path, "wb") as handle:
+                    handle.write(b"x" * 4096)
+                with pytest.raises(ValueError, match="Image too large"):
+                    validate_image(tmp_file_path, max_size_mb=1 / 1024)
+        finally:
+            os.unlink(tmp_file_path)
+
+    def test_file_deleted_after_the_type_check_raises_value_error(self) -> None:
+        with patch("os.path.isfile", return_value=True):
+            with pytest.raises(ValueError, match="Failed to read image file"):
+                validate_image(os.path.join(tempfile.gettempdir(), "deleted-before-stat.png"))
+
+    def test_small_file_does_not_allocate_the_whole_limit(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"xx")
+            tmp_file_path = tmp_file.name
+        try:
+            tracemalloc.start()
+            try:
+                validate_image(tmp_file_path, max_size_mb=20.0)
+                peak = tracemalloc.get_traced_memory()[1]
+            finally:
+                tracemalloc.stop()
+            assert peak < 1024 * 1024
+        finally:
+            os.unlink(tmp_file_path)
+
+    def test_file_that_grows_within_the_limit_is_read_whole(self) -> None:
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp_file:
+            tmp_file.write(b"x" * 500)
+            tmp_file_path = tmp_file.name
+        try:
+            with patch("os.path.getsize", return_value=2):
+                image_bytes, _ = validate_image(tmp_file_path, max_size_mb=1 / 1024)
+            assert image_bytes == b"x" * 500
+        finally:
+            os.unlink(tmp_file_path)
+
+    def test_size_loop_treats_a_directory_as_a_missing_image(self, caplog) -> None:
+        """BaseTool's per-image sizing must not stat a path that is not a regular file."""
+        from tools.chat import ChatTool
+        from utils.model_context import ModelContext
+
+        directory = tempfile.mkdtemp(suffix=".png")
+        try:
+            with caplog.at_level("WARNING", logger="tools.shared.base_tool"):
+                result = ChatTool()._validate_image_limits([directory], ModelContext("gemini-2.5-flash"))
+        finally:
+            os.rmdir(directory)
+
+        assert result is None
+        assert f"Image file not found: {directory}" in caplog.text
 
 
 class TestProviderIntegration:
