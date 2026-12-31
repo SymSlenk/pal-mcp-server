@@ -153,3 +153,23 @@ def test_openai_429_with_a_plain_text_permanent_failure_is_not_retried(body):
     error = openai.RateLimitError(body, response=response, body=body)
 
     assert _classifiers()["openai_compatible"](error) is False
+
+
+@pytest.mark.parametrize(
+    ("body", "retried"),
+    [
+        ("insufficient_quota", False),
+        # A structured body keeps the structured-code rules, which do not list this code.
+        ({"error": {"type": "insufficient_quota", "code": "insufficient_quota"}}, True),
+    ],
+    ids=["plain-text", "structured"],
+)
+def test_openai_429_insufficient_quota(body, retried):
+    import httpx
+    import openai
+
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    message = body if isinstance(body, str) else f"Error code: 429 - {body}"
+    error = openai.RateLimitError(message, response=response, body=body)
+
+    assert _classifiers()["openai_compatible"](error) is retried
