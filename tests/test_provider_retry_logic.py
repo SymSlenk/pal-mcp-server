@@ -131,3 +131,14 @@ def test_openai_string_code_is_not_mistaken_for_a_status():
     """openai's ``code`` is an error-code string; only an int status counts."""
     error = _StatusError("timeout talking upstream", code="context_length_exceeded")
     assert _classifiers()["openai_compatible"](error) is True
+
+
+def test_openai_429_with_a_plain_text_body_is_retried_as_a_rate_limit():
+    """The SDK's message is then just the body, with no "429" anywhere in it."""
+    import httpx
+    import openai
+
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.openai.com/v1/chat/completions"))
+    error = openai.RateLimitError("Too Many Requests", response=response, body="Too Many Requests")
+
+    assert _classifiers()["openai_compatible"](error) is True

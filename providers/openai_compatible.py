@@ -573,7 +573,7 @@ class OpenAICompatibleProvider(ModelProvider):
         if status is not None and status != 429:
             return status == 408 or status >= 500
         error_str = str(error).lower()
-        if "429" in error_str:
+        if status == 429 or "429" in error_str:
             error_type = None
             error_code = None
             try:
