@@ -226,6 +226,7 @@ class CLinkTool(SimpleTool):
         metadata = self._build_success_metadata(client_config, role_config, result)
         metadata = self._prune_metadata(metadata, client_config, reason="normal")
 
+        uncapped_metadata = metadata
         content, metadata = self._apply_output_limit(
             client_config,
             result.parsed.content,
@@ -250,7 +251,15 @@ class CLinkTool(SimpleTool):
         if not recorded:
             from utils.conversation_memory import thread_full_note
 
-            content = f"{content}\n\n{thread_full_note()}"
+            suffix = f"\n\n{thread_full_note()}"
+            # The note counts toward the cap: apply it again with room reserved.
+            content, metadata = self._apply_output_limit(
+                client_config,
+                result.parsed.content,
+                uncapped_metadata,
+                limit=MAX_RESPONSE_CHARS - len(suffix),
+            )
+            content += suffix
 
         continuation_offer = self._create_continuation_offer(request, model_info, new_thread_id) if recorded else None
         if continuation_offer:
@@ -348,20 +357,22 @@ class CLinkTool(SimpleTool):
         client: ResolvedCLIClient,
         content: str,
         metadata: dict[str, Any],
+        *,
+        limit: int = MAX_RESPONSE_CHARS,
     ) -> tuple[str, dict[str, Any]]:
-        if len(content) <= MAX_RESPONSE_CHARS:
+        if len(content) <= limit:
             return content, metadata
 
         summary = self._extract_summary(content)
         if summary:
             summary_text = summary
-            if len(summary_text) > MAX_RESPONSE_CHARS:
+            if len(summary_text) > limit:
                 logger.debug(
                     "Clink summary from %s exceeded %d chars; truncating summary to fit.",
                     client.name,
                     MAX_RESPONSE_CHARS,
                 )
-                summary_text = summary_text[:MAX_RESPONSE_CHARS]
+                summary_text = summary_text[:limit]
             summary_metadata = self._prune_metadata(metadata, client, reason="summary")
             summary_metadata.update(
                 {

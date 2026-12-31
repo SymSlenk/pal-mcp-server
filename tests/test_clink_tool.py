@@ -7,6 +7,7 @@ from clink.agents import AgentOutput
 from clink.parsers.base import ParsedCLIResponse
 from clink.parsers.claude import ClaudeJSONParser
 from tools.clink import MAX_RESPONSE_CHARS, CLinkTool
+from utils import conversation_memory as cm
 
 
 @pytest.mark.asyncio
@@ -220,3 +221,46 @@ async def test_clink_tool_capped_array_output_leaves_no_raw_copy_in_metadata(mon
 
     assert "raw_events" not in metadata
     assert long_text not in json.dumps(metadata)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    ["C" * MAX_RESPONSE_CHARS, "C<SUMMARY>" + "D" * (MAX_RESPONSE_CHARS + 10) + "</SUMMARY>"],
+    ids=["exactly-at-limit", "oversize-summary"],
+)
+async def test_clink_tool_thread_full_note_fits_within_the_limit(monkeypatch, content):
+    tool = CLinkTool()
+
+    class DummyAgent:
+        async def run(self, **kwargs):
+            return AgentOutput(
+                parsed=ParsedCLIResponse(content=content, metadata={}),
+                sanitized_command=["codex"],
+                returncode=0,
+                stdout="{}",
+                stderr="",
+                duration_seconds=0.2,
+                parser_name="codex_jsonl",
+                output_file_content=None,
+            )
+
+    monkeypatch.setattr("tools.clink.create_agent", lambda client: DummyAgent())
+    monkeypatch.setattr(cm, "MAX_CONVERSATION_TURNS", 2)
+    thread_id = cm.create_thread("clink", {"prompt": "first"})
+    cm.add_turn(thread_id, "user", "one", tool_name="clink")
+    cm.add_turn(thread_id, "assistant", "two", tool_name="clink")
+
+    result = await tool.execute(
+        {
+            "prompt": "p",
+            "cli_name": tool._default_cli_name,
+            "absolute_file_paths": [],
+            "images": [],
+            "continuation_id": thread_id,
+        }
+    )
+    reply = json.loads(result[0].text)["content"]
+
+    assert reply.endswith(cm.thread_full_note())
+    assert len(reply) <= MAX_RESPONSE_CHARS
