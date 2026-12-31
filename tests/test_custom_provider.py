@@ -449,3 +449,14 @@ class TestTaggedModelNames:
         assert not service.is_allowed(ProviderType.CUSTOM, "Enterprise", "Acme:trial")
         assert not service.is_allowed(ProviderType.CUSTOM, "Acme:trial")
         assert "acme" not in provider._allowlist_names("Enterprise", "Acme:trial")
+
+    @pytest.mark.parametrize("entry", ["custom:llama3.2:latest", "llama3.2:latest"])
+    def test_blocking_latest_also_blocks_the_untagged_name(self, start, entry):
+        """Ollama serves the same weights for X and X:latest; other tags are other weights."""
+        provider, _ = start({"llama3.2": {"aliases": ["fast"]}, "mistral": {}}, DISABLED_MODELS=entry)
+
+        for name in ("llama3.2", "llama3.2:latest", "fast"):
+            assert not provider.validate_model_name(name), name
+        assert provider.validate_model_name("llama3.2:1b")
+        assert list(ModelProviderRegistry.get_available_models()) == ["mistral"]
+        assert ModelProviderRegistry.get_preferred_fallback_model() == "mistral"

@@ -312,6 +312,11 @@ class ModelRestrictionService:
             resolved = self._resolve_for_blocklist(provider_type, name)
             if resolved:
                 requested.add(resolved)
+        if provider_type == ProviderType.CUSTOM:
+            # Ollama serves X and X:latest from the same weights, so blocking X:latest blocks X (but not X:1b).
+            canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
+            if ":" not in canonical:
+                requested.add(f"{canonical}:latest")
 
         for entry in entries:
             if entry in requested:
