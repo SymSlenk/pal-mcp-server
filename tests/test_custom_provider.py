@@ -569,7 +569,11 @@ class TestTaggedModelNames:
 
         for name in ("o3", "o3:high", "o3:for"):
             await call_tool_text("thinkdeep", self._arguments("thinkdeep", name, tmp_path))
-        assert (openai_sent, sent) == (["o3", "o3", "o3"], [])
+        # The shipped manifest decides which model o3 names; the suffix must not change it or reach the API.
+        assert sent == []
+        assert len(openai_sent) == 3
+        assert len(set(openai_sent)) == 1
+        assert ":" not in openai_sent[0]
 
         # A tag the manifest spells out is a model of its own.
         if not env:
