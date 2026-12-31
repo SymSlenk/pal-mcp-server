@@ -353,7 +353,10 @@ class ModelRestrictionService:
         names_to_check = {model_name.lower()}
         if original_name and original_name.lower() != model_name.lower():
             names_to_check.add(original_name.lower())
-        names_to_check |= _custom_base_names(provider_type, names_to_check)
+        if provider_type == ProviderType.CUSTOM:
+            # Only the canonical name has a tag: an alias may contain a colon and name another model.
+            canonical = self._resolve_for_blocklist(provider_type, model_name.lower()) or model_name.lower()
+            names_to_check |= _custom_base_names(provider_type, {canonical})
 
         # If any of the names is in the allowed set, it's allowed
         if any(name in allowed_set for name in names_to_check):

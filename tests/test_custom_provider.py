@@ -435,3 +435,17 @@ class TestTaggedModelNames:
             await provider.generate_content(prompt="hi", model_name=name)
 
         assert sent == ["Acme:Q4_K_M", "Acme:q4_k_m"]
+
+    def test_colon_in_an_alias_does_not_borrow_the_allowlist_entry_of_another_model(self, start):
+        """Acme:trial names Enterprise, so allowing Acme must not let it through."""
+        provider, _ = start({"Acme": {}, "Enterprise": {"aliases": ["Acme:trial"]}}, CUSTOM_ALLOWED_MODELS="Acme")
+
+        assert provider.validate_model_name("Acme")
+        assert provider.validate_model_name("Acme:7b")
+        assert not provider.validate_model_name("Enterprise")
+        assert not provider.validate_model_name("Acme:trial")
+        # Each layer refuses it alone, also when a caller passes only the alias.
+        service = model_restrictions.get_restriction_service()
+        assert not service.is_allowed(ProviderType.CUSTOM, "Enterprise", "Acme:trial")
+        assert not service.is_allowed(ProviderType.CUSTOM, "Acme:trial")
+        assert "acme" not in provider._allowlist_names("Enterprise", "Acme:trial")
