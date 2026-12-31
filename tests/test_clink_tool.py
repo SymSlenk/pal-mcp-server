@@ -5,6 +5,7 @@ import pytest
 from clink import get_registry
 from clink.agents import AgentOutput
 from clink.parsers.base import ParsedCLIResponse
+from clink.parsers.claude import ClaudeJSONParser
 from tools.clink import MAX_RESPONSE_CHARS, CLinkTool
 
 
@@ -187,3 +188,35 @@ async def test_clink_tool_truncates_without_summary(monkeypatch):
     assert metadata.get("events_removed_for_normal") is True
     assert metadata.get("output_original_length") == len(long_text)
     assert "raw_output_file" not in metadata
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("summary", ["", "<SUMMARY>short</SUMMARY>"], ids=["truncated", "summarized"])
+async def test_clink_tool_capped_array_output_leaves_no_raw_copy_in_metadata(monkeypatch, summary):
+    tool = CLinkTool()
+    long_text = "B" * (MAX_RESPONSE_CHARS + 1000)
+    stdout = json.dumps([{"type": "system"}, {"type": "result", "result": long_text + summary}])
+    parsed = ClaudeJSONParser().parse(stdout, "")
+
+    class DummyAgent:
+        async def run(self, **kwargs):
+            return AgentOutput(
+                parsed=parsed,
+                sanitized_command=["claude"],
+                returncode=0,
+                stdout=stdout,
+                stderr="",
+                duration_seconds=0.2,
+                parser_name="claude_json",
+                output_file_content=None,
+            )
+
+    monkeypatch.setattr("tools.clink.create_agent", lambda client: DummyAgent())
+
+    result = await tool.execute(
+        {"prompt": "p", "cli_name": tool._default_cli_name, "absolute_file_paths": [], "images": []}
+    )
+    metadata = json.loads(result[0].text)["metadata"]
+
+    assert "raw_events" not in metadata
+    assert long_text not in json.dumps(metadata)
