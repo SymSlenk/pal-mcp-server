@@ -230,8 +230,8 @@ class CustomProvider(OpenAICompatibleProvider):
                 return resolved
             # The tag picks the weights (llama3.2:1b is not llama3.2:latest), so the
             # name goes to the API unchanged; _lookup_capabilities borrows the base entry.
+            # Not cached: the cache key is lower-cased and would replay the first spelling.
             logging.debug("Tagged model '%s' is not in the registry; sending the name through unchanged", model_name)
-            self._alias_cache[cache_key] = model_name
             return model_name
 
         logging.debug(f"Model '{model_name}' not found in registry, using as-is")

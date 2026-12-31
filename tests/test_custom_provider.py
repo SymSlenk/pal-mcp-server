@@ -1,10 +1,13 @@
 """Tests for CustomProvider functionality."""
 
+import json
 import os
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+import utils.model_restrictions as model_restrictions
 from providers import ModelProviderRegistry
 from providers.custom import CustomProvider
 from providers.shared import ModelCapabilities, ProviderType
@@ -385,3 +388,50 @@ class TestConfigureProvidersFunction:
 
         assert message is not None
         assert "At least one API configuration is required" in message
+
+
+@pytest.mark.no_mock_provider
+class TestTaggedModelNames:
+    """Tagged names through the real startup path; only the API call is stubbed."""
+
+    @pytest.fixture
+    def start(self, tmp_path, monkeypatch):
+        """Start the server's provider setup with only a custom endpoint; returns ``(provider, sent model names)``."""
+        import server
+
+        def _start(models: dict[str, dict], **env):
+            manifest = tmp_path / "custom_models.json"
+            entries = [{"model_name": name, "context_window": 128000, **extra} for name, extra in models.items()]
+            manifest.write_text(json.dumps({"models": entries}))
+            for provider_type in ProviderType:
+                ModelProviderRegistry.unregister_provider(provider_type)
+            for key in ("GEMINI_API_KEY", "OPENAI_API_KEY"):
+                monkeypatch.delenv(key, raising=False)
+            env = {"CUSTOM_API_URL": "http://localhost:11434/v1", "CUSTOM_MODELS_CONFIG_PATH": str(manifest), **env}
+            for key, value in env.items():
+                monkeypatch.setenv(key, value)
+            monkeypatch.setattr(CustomProvider, "_registry", None)
+            monkeypatch.setattr(model_restrictions, "_restriction_service", None)
+            server.configure_providers()
+
+            sent: list[str] = []
+
+            async def record(_self, request):
+                sent.append(request["model"])
+                choice = SimpleNamespace(finish_reason="stop", message=SimpleNamespace(content="ok"))
+                return SimpleNamespace(model=request["model"], id="x", created=0, usage=None, choices=[choice])
+
+            monkeypatch.setattr(CustomProvider, "_call_api", record)
+            return ModelProviderRegistry.get_provider(ProviderType.CUSTOM), sent
+
+        return _start
+
+    @pytest.mark.parametrize("env", [{}, {"CUSTOM_ALLOWED_MODELS": "Acme:Q4_K_M"}])
+    async def test_each_request_keeps_its_own_spelling_of_the_tag(self, start, env):
+        """Neither an earlier request nor allowlist validation at startup decides the case that is sent."""
+        provider, sent = start({"Acme": {}}, **env)
+
+        for name in ("Acme:Q4_K_M", "Acme:q4_k_m"):
+            await provider.generate_content(prompt="hi", model_name=name)
+
+        assert sent == ["Acme:Q4_K_M", "Acme:q4_k_m"]
