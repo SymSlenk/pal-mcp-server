@@ -362,3 +362,29 @@ async def test_clink_tool_capped_codex_failure_keeps_its_short_reason(monkeypatc
     assert metadata["output_truncated"] is True
     assert metadata["errors"] == ["stream disconnected"]
     assert metadata["stderr"] == "quota exhausted"
+
+
+@pytest.mark.asyncio
+async def test_clink_tool_capped_recovered_error_keeps_its_message(monkeypatch):
+    tool = CLinkTool()
+    recovered = GeminiAgent(tool._registry.get_client("gemini"))._recover_from_error(
+        returncode=1,
+        stdout=json.dumps({"error": {"code": 1, "message": "File not found: photo.png"}}),
+        stderr="loading...\n" * 2500,
+        sanitized_command=["gemini"],
+        duration_seconds=0.2,
+        output_file_content=None,
+    )
+
+    class DummyAgent:
+        async def run(self, **kwargs):
+            return recovered
+
+    monkeypatch.setattr("tools.clink.create_agent", lambda client: DummyAgent())
+
+    result = await tool.execute({"prompt": "p", "cli_name": "gemini", "absolute_file_paths": [], "images": []})
+    payload = json.loads(result[0].text)
+
+    assert payload["metadata"]["output_truncated"] is True
+    assert payload["metadata"]["cli_error_message"] == "File not found: photo.png"
+    assert "cli_error_payload" not in payload["metadata"]

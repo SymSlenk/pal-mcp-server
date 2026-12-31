@@ -427,8 +427,12 @@ class CLinkTool(SimpleTool):
         cleaned = dict(metadata)
         if reason != "normal":
             # The content was capped; the raw CLI output must not ride along in metadata.
-            for key in ("raw", "raw_events", "raw_output_file", "cli_error_payload"):
+            for key in ("raw", "raw_events", "raw_output_file"):
                 cleaned.pop(key, None)
+            payload = cleaned.pop("cli_error_payload", None)
+            error = payload.get("error") if isinstance(payload, dict) else None
+            if isinstance(error, dict) and isinstance(error.get("message"), str):
+                cleaned["cli_error_message"] = error["message"][:EXCERPT_CHARS]
             # These may be the only statement of why the CLI failed, so bound them; the end names the failure.
             errors = cleaned.get("errors")
             if errors and len("\n".join(errors)) > EXCERPT_CHARS:
