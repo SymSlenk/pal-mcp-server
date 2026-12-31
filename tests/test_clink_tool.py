@@ -264,3 +264,32 @@ async def test_clink_tool_thread_full_note_fits_within_the_limit(monkeypatch, co
 
     assert reply.endswith(cm.thread_full_note())
     assert len(reply) <= MAX_RESPONSE_CHARS
+
+
+@pytest.mark.asyncio
+async def test_clink_tool_capped_error_output_leaves_no_copy_in_metadata(monkeypatch):
+    tool = CLinkTool()
+    error = "E" * (MAX_RESPONSE_CHARS + 1000)
+
+    class DummyAgent:
+        async def run(self, **kwargs):
+            return AgentOutput(
+                parsed=ParsedCLIResponse(content=error, metadata={"errors": [error], "cli_error_payload": error}),
+                sanitized_command=["codex"],
+                returncode=1,
+                stdout="",
+                stderr="",
+                duration_seconds=0.2,
+                parser_name="codex_jsonl",
+                output_file_content=None,
+            )
+
+    monkeypatch.setattr("tools.clink.create_agent", lambda client: DummyAgent())
+
+    result = await tool.execute(
+        {"prompt": "p", "cli_name": tool._default_cli_name, "absolute_file_paths": [], "images": []}
+    )
+    metadata = json.loads(result[0].text)["metadata"]
+
+    assert "errors" not in metadata
+    assert "cli_error_payload" not in metadata
