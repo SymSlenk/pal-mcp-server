@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import pytest
 
+import server
 import utils.conversation_memory as cm
 from tests.mock_helpers import create_mock_provider
 from tools.chat import ChatTool
@@ -90,10 +91,9 @@ class TestConsensusTurnCap:
         with patch.object(cm, "MAX_CONVERSATION_TURNS", 1):
             payload = await self._step_one(total_steps=2)
 
-        assert payload["next_step_required"] is True
-        assert "Finish the remaining steps of this workflow without a continuation_id" in payload["thread_full"]
-        assert "cannot be continued afterwards" in payload["thread_full"]
-        assert "Start a new conversation" not in payload["thread_full"]
+        assert payload["next_step_required"] is False
+        assert payload["next_steps"] == payload["thread_full"]
+        assert "continuation_offer" not in payload
 
     @pytest.mark.asyncio
     async def test_thread_below_the_cap_keeps_its_offer(self):
@@ -101,6 +101,37 @@ class TestConsensusTurnCap:
 
         assert "thread_full" not in payload
         assert payload["continuation_offer"]["continuation_id"]
+
+
+class TestUnsavedStepTellsTheCallerToStartOver:
+    """The server builds a new tool per call, so a later step without an id has no state to go on."""
+
+    @pytest.mark.parametrize("tool_name", ["consensus", "debug", "docgen", "planner", "thinkdeep"])
+    @pytest.mark.asyncio
+    async def test_mid_workflow_reply_offers_no_next_step(self, tool_name):
+        from tools.consensus import ConsensusTool
+
+        arguments = {"step": "look", "step_number": 1, "total_steps": 3, "next_step_required": True, "findings": "f"}
+        arguments["model"] = "flash"
+        if tool_name == "consensus":
+            arguments["models"] = [{"model": "flash", "stance": stance} for stance in ("for", "against", "neutral")]
+        consulted = {"model": "flash", "status": "success", "verdict": "v", "metadata": {"provider": "google"}}
+
+        with (
+            patch.object(cm, "MAX_CONVERSATION_TURNS", 1),
+            patch.object(ConsensusTool, "_consult_model", return_value=consulted),
+        ):
+            result = await server._dispatch_tool_call(tool_name, arguments)
+        payload = json.loads(result[0].text)
+
+        note = payload["thread_full"]
+        assert "This step could not be saved because the thread is full" in note
+        assert "Run the workflow again in a new conversation, started without a continuation_id." in note
+        assert payload["next_steps"] == note
+        assert payload["next_step_required"] is False
+        assert "continuation_id" not in payload
+        assert not [key for key in payload if key.endswith("_required") and key != "next_step_required"]
+        assert "required_actions" not in payload
 
 
 class TestSimpleToolTurnCap:
