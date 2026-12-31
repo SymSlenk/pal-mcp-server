@@ -225,3 +225,35 @@ async def test_unsaved_docgen_step_with_files_left_does_not_ask_for_the_next_one
     assert payload["next_steps"] == payload["thread_full"]
     assert "Run the workflow again in a new conversation" in payload["thread_full"]
     assert payload["next_step_required"] is False
+
+
+@pytest.mark.asyncio
+async def test_unsaved_step_keeps_an_expert_next_steps_list():
+    from tools.debug import DebugIssueTool
+
+    paused = {"status": "investigation_paused", "next_steps": ["Collect logs"]}
+    arguments = {
+        "step": "look",
+        "step_number": 1,
+        "total_steps": 2,
+        "next_step_required": True,
+        "findings": "f",
+        "relevant_files": [__file__],
+        "model": "flash",
+    }
+
+    with (
+        patch.object(cm, "MAX_CONVERSATION_TURNS", 3),
+        patch.object(DebugIssueTool, "_call_expert_analysis", return_value=paused),
+    ):
+        first = json.loads((await server._dispatch_tool_call("debug", dict(arguments)))[0].text)
+        second = {
+            **arguments,
+            "step_number": 2,
+            "next_step_required": False,
+            "continuation_id": first["continuation_id"],
+        }
+        payload = json.loads((await server._dispatch_tool_call("debug", second))[0].text)
+
+    assert payload["thread_full"]
+    assert payload["next_steps"] == ["Collect logs"]

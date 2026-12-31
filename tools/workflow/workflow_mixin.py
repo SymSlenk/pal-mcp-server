@@ -1379,7 +1379,8 @@ class BaseWorkflowMixin(ABC):
                 response_data["next_steps"] = response_data["thread_full"]
             else:
                 # A finished plan or trace also suggests reusing the id, which is gone from this reply.
-                if "next_steps" in response_data:
+                # An expert's paused status may put a list here; only the tools' own text carries the advice.
+                if isinstance(response_data.get("next_steps"), str):
                     response_data["next_steps"] = re.sub(
                         r"[^.]*\bcontinuation_id\b[^.]*\.", "", response_data["next_steps"]
                     ).rstrip()
