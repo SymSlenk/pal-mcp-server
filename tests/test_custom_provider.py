@@ -576,6 +576,15 @@ class TestTaggedModelNames:
             await call_tool_text("thinkdeep", self._arguments("thinkdeep", "o3:mini-q4", tmp_path))
             assert sent == ["o3:mini-q4"]
 
+    @pytest.mark.parametrize("name", ["llama3.2: 1b", "llama3.2 : 1b", "llama3.2 :1b"])
+    @pytest.mark.parametrize("tool", ["chat", "thinkdeep"])
+    async def test_whitespace_around_the_colon_is_dropped(self, start, tmp_path, tool, name):
+        _, sent = start({"llama3.2": {}})
+
+        await call_tool_text(tool, self._arguments(tool, name, tmp_path))
+
+        assert sent == ["llama3.2:1b"]
+
     @staticmethod
     def _arguments(tool: str, model: str, tmp_path) -> dict:
         if tool == "chat":

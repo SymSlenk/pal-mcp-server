@@ -879,7 +879,9 @@ async def _dispatch_tool_call(
         logger.debug(f"Initial model for {name}: {model_name}")
 
         # Parse model:option format if present
-        requested_model = model_name.strip()
+        requested_model = ":".join(part.strip() for part in model_name.split(":"))
+        if arguments.get("model"):
+            arguments["model"] = requested_model  # chat reads the name from here
         model_name, model_option = parse_model_option(model_name)
         if model_option and model_option.lower() not in STANCE_OPTIONS:
             # An Ollama tag (llama3.2:1b) is part of the model name, not an option. Asked without
