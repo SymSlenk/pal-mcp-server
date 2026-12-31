@@ -3,6 +3,7 @@
 import copy
 import ipaddress
 import logging
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -19,6 +20,75 @@ from .shared import (
 )
 from .shared.usage import CACHE_WRITE_INPUT_TOKENS, CACHED_INPUT_TOKENS, int_field
 
+#: Request parameters that carry the output ceiling, by endpoint and backend.
+_OUTPUT_CEILING_PARAMS = ("max_tokens", "max_completion_tokens", "max_output_tokens")
+
+#: Provider errors can quote the whole request; the reason is near the start.
+_MAX_ERROR_TEXT = 4_000
+_CEILING_NAME = r"\bmax_?(?:completion_?|output_?)?tokens\b"
+#: The name and the complaint have to be in one clause: the gap stops at ``;`` or a sentence end.
+_CEILING_OVER_LIMIT = re.compile(
+    rf"(?:{_CEILING_NAME}|\bmaximum tokens you requested\b)(?:(?!;|[.!?](?:\s|$)).){{0,120}}?"
+    r"(?:too large|at most|exceed|less than or equal|<=|>\s*\d|\[\s*\d+\s*,\s*\d+|supported range is"
+    r"|(?:above|greater than|larger than) (?:the )?maximum|maximum (?:allowed )?(?:value )?(?:is|of)\b)",
+    re.IGNORECASE | re.DOTALL,
+)
+_CONTEXT_OVERFLOW = re.compile(r"context (?:length|window|limit)|context_length_exceeded", re.IGNORECASE)
+_CEILING_IN_OVERFLOW = re.compile(rf"{_CEILING_NAME}|in the (?:output|completion)", re.IGNORECASE)
+_WINDOW_SIZE = re.compile(r"context length is (\d+)", re.IGNORECASE)
+#: "(120000 in the messages, 10000 in the completion)" and its parts.
+_USAGE_BREAKDOWN = re.compile(r"\((\d+ (?:of|in the) [^()]{1,200})\)", re.IGNORECASE)
+_USAGE_PART = re.compile(r"(\d+) (?:of|in the) (\w+)", re.IGNORECASE)
+
+
+def _input_fills_window(text: str) -> bool:
+    """Whether the error's own numbers put the input alone at or above the window."""
+    window, breakdown = _WINDOW_SIZE.search(text), _USAGE_BREAKDOWN.search(text)
+    if not window or not breakdown:
+        return False
+    parts = _USAGE_PART.findall(breakdown.group(1))
+    return sum(int(n) for n, kind in parts if kind.lower() not in ("output", "completion")) >= int(window.group(1))
+
+
+def over_limit_reason(error: Exception) -> str | None:
+    """Why a 400 blames the output ceiling PAL sent, or ``None`` when it does not.
+
+    ``output_limit``: the ceiling is above the model's own output limit.
+    ``context_length``: input plus ceiling is above the context window. An input
+    that fills the window by itself is not counted, because no ceiling would fit.
+    """
+    if getattr(error, "status_code", None) != 400:
+        return None
+    text = str(error)[:_MAX_ERROR_TEXT]
+    if _CONTEXT_OVERFLOW.search(text) and _CEILING_IN_OVERFLOW.search(text):
+        return None if _input_fills_window(text) else "context_length"
+    return "output_limit" if _CEILING_OVER_LIMIT.search(text) else None
+
+
+#: Input estimate for ``output_limit_fits``. Low characters per token and a flat
+#: allowance per image, so that a doubtful case counts as not fitting.
+_CHARS_PER_INPUT_TOKEN = 3
+_TOKENS_PER_IMAGE = 2_000
+
+
+def output_limit_fits(messages: list[dict[str, Any]], max_output_tokens: int, context_window: int) -> bool:
+    """Whether the input plus the output ceiling stays inside the window, by estimate.
+
+    A window of 0 is unknown and counts as fitting.
+    """
+    if context_window <= 0:
+        return True
+    chars = images = 0
+    for message in messages:
+        content = message.get("content") or ""
+        parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
+        for part in parts:
+            if part.get("type") == "text":
+                chars += len(part.get("text") or "")
+            else:
+                images += 1
+    return chars // _CHARS_PER_INPUT_TOKEN + images * _TOKENS_PER_IMAGE + max_output_tokens <= context_window
+
 
 def add_request_header(request: dict[str, Any], name: str, value: str) -> dict[str, Any]:
     """Add a per-request header to a ``_build_request`` result, keeping any already set."""
@@ -32,6 +102,11 @@ class OpenAICompatibleProvider(ModelProvider):
 
     DEFAULT_HEADERS: dict[str, str] = {}
     FRIENDLY_NAME = "OpenAI Compatible"
+    #: Whether Chat Completions requests carry the output ceiling for a model that
+    #: rejects temperature. Off by default: whether a backend accepts max_tokens for
+    #: such a model is known only where its catalog says so. A ceiling that does not
+    #: fit beside the input is left out, because the provider would refuse the call.
+    SEND_OUTPUT_LIMIT_WITHOUT_TEMPERATURE = False
 
     def __init__(self, api_key: str, base_url: str | None = None, **kwargs):
         """Initialize the provider with API key and optional base URL."""
@@ -76,8 +151,6 @@ class OpenAICompatibleProvider(ModelProvider):
                         self._allowed_alias_cache[allowed_entry] = normalized_resolved
                     if normalized_resolved == canonical:
                         allowed = True
-                        self._allowed_alias_cache[canonical] = canonical
-                        self.allowed_models.add(canonical)
                         break
                 if not allowed:
                     raise ValueError(
@@ -256,16 +329,13 @@ class OpenAICompatibleProvider(ModelProvider):
         self._run_async_cleanup(_aclose, description=f"closing {self.FRIENDLY_NAME} client")
 
     def _sanitize_for_logging(self, params: dict) -> dict:
-        """Sanitize sensitive data from parameters before logging."""
+        """Copy request parameters for logging, with every prompt and image replaced by its size."""
         sanitized = copy.deepcopy(params)
-        if "input" in sanitized:
-            for msg in sanitized.get("input", []):
-                if isinstance(msg, dict) and "content" in msg:
-                    for content_item in msg.get("content", []):
-                        if isinstance(content_item, dict) and "text" in content_item:
-                            text = content_item["text"]
-                            if len(text) > 100:
-                                content_item["text"] = text[:100] + "... [truncated]"
+        for msg in sanitized.get("input", []):
+            for content_item in msg.get("content", []):
+                for key, value in content_item.items():
+                    if key != "type":
+                        content_item[key] = f"[{len(str(value))} chars]"
         sanitized.pop("api_key", None)
         sanitized.pop("authorization", None)
         return sanitized
@@ -407,7 +477,14 @@ class OpenAICompatibleProvider(ModelProvider):
         supports_sampling = effective_temperature is not None
         if supports_sampling:
             completion_params["temperature"] = effective_temperature
-        if max_output_tokens and supports_sampling:
+        if max_output_tokens and (
+            supports_sampling
+            or (
+                self.SEND_OUTPUT_LIMIT_WITHOUT_TEMPERATURE
+                and capabilities is not None
+                and output_limit_fits(messages, max_output_tokens, capabilities.context_window)
+            )
+        ):
             completion_params["max_tokens"] = max_output_tokens
         for key, value in kwargs.items():
             if key in ["top_p", "frequency_penalty", "presence_penalty", "seed", "stop", "stream"]:
@@ -476,6 +553,32 @@ class OpenAICompatibleProvider(ModelProvider):
                 "created": raw.created,
             },
         )
+
+    def _wrap_api_failure(
+        self,
+        exc: Exception,
+        *,
+        request: dict[str, Any],
+        model_name: str,
+        attempts: int,
+    ) -> Exception:
+        """Log a 400 the output ceiling caused in a countable form, then wrap as usual.
+
+        The PRD's success measure counts these lines (docs/logging.md), so the
+        prefix is fixed. The provider's message is left out: it can quote input.
+        """
+        params = request.get("params") or {}
+        ceiling = next((params[name] for name in _OUTPUT_CEILING_PARAMS if params.get(name)), None)
+        reason = over_limit_reason(exc) if ceiling else None
+        if reason:
+            logging.warning(
+                "Over-limit output request: provider=%s model=%s reason=%s max_tokens=%s",
+                self.get_provider_type().value,
+                request.get("model") or model_name,
+                reason,
+                ceiling,
+            )
+        return super()._wrap_api_failure(exc, request=request, model_name=model_name, attempts=attempts)
 
     def _retry_log_prefix(self, request: dict[str, Any], model_name: str) -> str:
         resolved = request.get("model") or model_name

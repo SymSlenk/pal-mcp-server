@@ -77,7 +77,7 @@ Consult the JSON file for the full list, aliases, and capability flags. Add new 
 |-------|-------------------|------|
 | `local-llama`, `local` | `llama3.2` | Requires `CUSTOM_API_URL` configured |
 
-View the baseline OpenRouter catalogue in [`conf/openrouter_models.json`](conf/openrouter_models.json) and populate [`conf/custom_models.json`](conf/custom_models.json) with your local models.
+View the baseline OpenRouter catalogue in [`conf/openrouter_models.json`](../conf/openrouter_models.json) and populate [`conf/custom_models.json`](../conf/custom_models.json) with your local models.
 
 Native catalogues (`conf/openai_models.json`, `conf/gemini_models.json`) follow the same schema. Updating those files lets you:
 
@@ -130,7 +130,7 @@ heuristic described there).
 OPENROUTER_API_KEY=your-openrouter-api-key
 ```
 
-> **Note:** Control which models can be used directly in your OpenRouter dashboard at [openrouter.ai](https://openrouter.ai/). 
+> **Note:** Control which models can be used directly in your OpenRouter dashboard at [openrouter.ai](https://openrouter.ai/).
 > This gives you centralized control over model access and spending limits.
 
 That's it! The setup script handles all necessary configuration automatically.
@@ -255,13 +255,15 @@ These JSON files define model aliases and capabilities. You can:
 
 ### Keeping the registry current
 
-Provider catalogs change weekly; these files change when someone edits them. `scripts/audit_model_registry.py` diffs them against two public, keyless catalogs — [OpenRouter's live model list](https://openrouter.ai/api/v1/models) and [models.dev](https://models.dev/api.json) — and reports models that were withdrawn, metadata that has gone stale, and releases the configs do not expose:
+Provider catalogs change weekly; these files change when someone edits them. `scripts/audit_model_registry.py` diffs them against provider catalogs and reports models that were withdrawn, metadata that has gone stale, and releases the configs do not expose. By default it reads two public, keyless catalogs, [OpenRouter's live model list](https://openrouter.ai/api/v1/models) and [models.dev](https://models.dev/api.json):
 
 ```bash
 just models-audit                                  # all providers
 just models-audit-one openrouter_models.json       # one provider
 just models-audit-strict                           # exit 1 on drift (CI gate)
 ```
+
+With `OPENCODE_API_KEY` set, the OpenCode Go gateway's own model list replaces models.dev as the authority for `opencode_go_models.json`; without the key, or when that fetch fails, the audit falls back to models.dev for that file.
 
 The audit reports; it never edits a config. Deciding whether a model is genuinely withdrawn, which alias a successor inherits, and how a new entry scores against its siblings is judgment — `.claude/skills/model-registry-audit/SKILL.md` carries it, and `.github/workflows/model-registry-audit.yml` runs the audit weekly and opens a PR with the report attached.
 

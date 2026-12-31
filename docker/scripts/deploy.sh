@@ -13,7 +13,7 @@ echo -e "${GREEN}=== Deploying PAL MCP Server ===${NC}"
 check_env_vars() {
     # At least one of these API keys must be set
     local required_vars=("GEMINI_API_KEY" "GOOGLE_API_KEY" "OPENAI_API_KEY" "OPENROUTER_API_KEY" "PARITY5_API_KEY")
-    
+
     # Parity5 registers only with its rule and a real key, so its key alone does not count.
     local has_api_key=false
     if [[ -n "${PARITY5_API_KEY:-}" && "${PARITY5_API_KEY:-}" != "your_parity5_api_key_here" && "${PARITY5_RULE:-}" =~ [^[:space:]] ]]; then
