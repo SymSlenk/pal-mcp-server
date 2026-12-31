@@ -437,7 +437,7 @@ class CLinkTool(SimpleTool):
         cleaned = dict(metadata)
         if reason != "normal":
             # The content was capped; the raw CLI output must not ride along in metadata.
-            for key in ("raw", "raw_events", "raw_output_file", "errors", "cli_error_payload"):
+            for key in ("raw", "raw_events", "raw_output_file", "errors", "cli_error_payload", "stderr"):
                 cleaned.pop(key, None)
         events = cleaned.pop("events", None)
         if events is not None:

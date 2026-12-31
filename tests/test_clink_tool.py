@@ -4,6 +4,7 @@ import pytest
 
 from clink import get_registry
 from clink.agents import AgentOutput
+from clink.agents.gemini import GeminiAgent
 from clink.parsers.base import ParsedCLIResponse
 from clink.parsers.claude import ClaudeJSONParser
 from tools.clink import MAX_RESPONSE_CHARS, CLinkTool
@@ -293,3 +294,29 @@ async def test_clink_tool_capped_error_output_leaves_no_copy_in_metadata(monkeyp
 
     assert "errors" not in metadata
     assert "cli_error_payload" not in metadata
+
+
+@pytest.mark.asyncio
+async def test_clink_tool_capped_recovered_gemini_error_leaves_no_stderr_copy(monkeypatch):
+    tool = CLinkTool()
+    message = "E" * (MAX_RESPONSE_CHARS * 2)
+    recovered = GeminiAgent(tool._registry.get_client("gemini"))._recover_from_error(
+        returncode=1,
+        stdout="",
+        stderr=json.dumps({"error": {"code": 500, "message": message}}),
+        sanitized_command=["gemini"],
+        duration_seconds=0.2,
+        output_file_content=None,
+    )
+
+    class DummyAgent:
+        async def run(self, **kwargs):
+            return recovered
+
+    monkeypatch.setattr("tools.clink.create_agent", lambda client: DummyAgent())
+
+    result = await tool.execute({"prompt": "p", "cli_name": "gemini", "absolute_file_paths": [], "images": []})
+    metadata = json.loads(result[0].text)["metadata"]
+
+    assert message not in json.dumps(metadata)
+    assert "stderr" not in metadata
