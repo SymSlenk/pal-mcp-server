@@ -2,6 +2,40 @@
 
 <!-- version list -->
 
+## [13.4.0](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.5...v13.4.0) (2026-12-29)
+
+
+### Features
+
+* **cache:** price cache-report per model and add scenario S4 ([f5f1efa](https://github.com/laurigates/palaver-mcp-server/commit/f5f1efa9ec8e54b174f85fc71e04774e3b4d13a6)), refs [#249](https://github.com/laurigates/palaver-mcp-server/issues/249)
+* **providers:** log provider 400s caused by an over-limit output ceiling ([6182a8a](https://github.com/laurigates/palaver-mcp-server/commit/6182a8ac70964ae618d56a07f6d27a2ceb7a2358)), refs [#250](https://github.com/laurigates/palaver-mcp-server/issues/250)
+
+
+### Bug Fixes
+
+* **models:** match the OpenCode Go config to the live gateway list ([cd69f33](https://github.com/laurigates/palaver-mcp-server/commit/cd69f33f39f4cb6b9c1ed088fed12625d25ffcc0)), refs [#246](https://github.com/laurigates/palaver-mcp-server/issues/246)
+* **providers:** drop OpenRouter provider caches after a catalog refresh ([505ff3e](https://github.com/laurigates/palaver-mcp-server/commit/505ff3e0c99780c2ca4e67b5a7495d21a188d148)), refs [#250](https://github.com/laurigates/palaver-mcp-server/issues/250)
+* **registry:** keep curated facts the OpenRouter catalog does not state ([15e2d4d](https://github.com/laurigates/palaver-mcp-server/commit/15e2d4dfb3d4eeeaa371cdbf6da4f54891cad8a0)), refs [#250](https://github.com/laurigates/palaver-mcp-server/issues/250)
+* **registry:** swap all maps of a reloaded registry in one assignment ([26c5c9e](https://github.com/laurigates/palaver-mcp-server/commit/26c5c9e7c7cc5cfc56733399d855a64856a104b4)), refs [#250](https://github.com/laurigates/palaver-mcp-server/issues/250)
+* **registry:** take missing temperature support from the OpenRouter catalog ([a7973cb](https://github.com/laurigates/palaver-mcp-server/commit/a7973cbeec435a04d581a3051db46c4708c3319d)), refs [#250](https://github.com/laurigates/palaver-mcp-server/issues/250)
+
+## [13.3.5](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.4...v13.3.5) (2026-12-28)
+
+
+### Bug Fixes
+
+* **models:** remove withdrawn OpenRouter models ([#316](https://github.com/laurigates/palaver-mcp-server/issues/316)) ([cead94d](https://github.com/laurigates/palaver-mcp-server/commit/cead94d5e4749352aea295d26abd6e06430cff1d))
+
+## [13.3.4](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.3...v13.3.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **providers:** keep prompts and images out of the Responses API log line ([735e2b5](https://github.com/laurigates/palaver-mcp-server/commit/735e2b59be6f54afed82a15346fcd83c03cd5add)), refs [#310](https://github.com/laurigates/palaver-mcp-server/issues/310)
+* **registry:** list a shared model name under the provider that serves it ([#311](https://github.com/laurigates/palaver-mcp-server/issues/311)) ([5353e06](https://github.com/laurigates/palaver-mcp-server/commit/5353e0697cec0dbf3e4a64c8f2f9d41f77b59bf5))
+* **server:** keep request payloads out of the debug log ([2a40b2a](https://github.com/laurigates/palaver-mcp-server/commit/2a40b2a06e6f0f58d4bf4e6557b6abfcd4a4f6ad)), refs [#310](https://github.com/laurigates/palaver-mcp-server/issues/310)
+* **tools:** accept images on models without a size limit entry ([8ef6e5b](https://github.com/laurigates/palaver-mcp-server/commit/8ef6e5b50dc85ff829cfc63a1815f7c33c5558d5)), refs [#309](https://github.com/laurigates/palaver-mcp-server/issues/309)
+
 ## [13.3.3](https://github.com/laurigates/palaver-mcp-server/compare/v13.3.2...v13.3.3) (2026-12-23)
 
 
